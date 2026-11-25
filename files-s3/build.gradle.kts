@@ -22,6 +22,8 @@ dependencies {
     testImplementation(libs.kotlin.test)
     testImplementation(libs.coroutines.testing)
     testImplementation(libs.ktor.client.mock)
+    // Only to cross-check CloudFrontUrlSigner against the SDK's own signer.
+    testImplementation(libs.aws.cloudfront) { excludeDefaultHttpClients() }
 }
 
 kotlin {
