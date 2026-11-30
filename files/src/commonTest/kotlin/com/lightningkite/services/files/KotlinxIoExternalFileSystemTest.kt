@@ -1,5 +1,6 @@
 package com.lightningkite.services.files
 
+import com.lightningkite.services.SettingContext
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.data.Data
 import com.lightningkite.services.data.MediaType
@@ -10,6 +11,9 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
 class KotlinxIoExternalFileSystemTest : FileSystemTests() {
@@ -127,5 +131,50 @@ class KotlinxIoExternalFileSystemTest : FileSystemTests() {
         }
         // Nested paths named .signingKey are unaffected - only the top-level file is reserved.
         kfileSystem.root.then("subfolder/.signingKey").put(TypedData(Data.Text("x"), MediaType.Text.Plain))
+    }
+
+    /** A host whose deployment secret derives a key per purpose, recording the purposes asked for. */
+    private class SecretHost : SettingContext by TestSettingContext() {
+        val purposes = mutableListOf<String>()
+        override fun deriveSecret(purpose: String): ByteArray =
+            ByteArray(32) { purpose.hashCode().plus(it).toByte() }.also { purposes += purpose }
+    }
+
+    private fun signedSystem(name: String, context: SettingContext, root: String) = KotlinxIoExternalFileSystem(
+        name,
+        context,
+        KFile(root),
+        serveUrl = "http://localhost:8080/files/",
+        signedUrlDuration = 1.hours,
+    )
+
+    /**
+     * With a derived secret, servers that keep files in different directories still verify each
+     * other's URLs, and no key is written into the served directory.
+     */
+    @Test
+    fun derivedSigningKey() {
+        val host = SecretHost()
+        val a = signedSystem("files", host, "build/test-files/derived-a")
+        val b = signedSystem("files", host, "build/test-files/derived-b")
+        assertEquals(listOf("files-local/files", "files-local/files"), host.purposes)
+
+        val url = a.root.then("test.txt").signedUrl
+        assertEquals(listOf("test.txt"), b.parseExternalUrl(url)!!.path.parts)
+        assertEquals(listOf("test.txt"), b.parseUploadUrl(a.root.then("test.txt").uploadUrl(1.minutes))!!.path.parts)
+        assertFalse(KFile("build/test-files/derived-a/.signingKey").exists())
+
+        // Each setting name gets its own key.
+        val other = signedSystem("other", host, "build/test-files/derived-a")
+        assertFailsWith<IllegalArgumentException> { other.parseExternalUrl(url) }
+    }
+
+    /** Without a derived secret, the key comes from the `.signingKey` file in the root. */
+    @Test
+    fun fileSigningKeyWithoutDerivedSecret() {
+        val a = signedSystem("files", TestSettingContext(), "build/test-files/file-key")
+        assertTrue(KFile("build/test-files/file-key/.signingKey").exists())
+        val b = signedSystem("other", TestSettingContext(), "build/test-files/file-key")
+        assertEquals(listOf("test.txt"), b.parseExternalUrl(a.root.then("test.txt").signedUrl)!!.path.parts)
     }
 }
