@@ -69,8 +69,11 @@ public class KotlinxIoExternalFileSystem(
     /**
      * HMAC signing key used for URL signatures.
      *
-     * The key is persisted in `.signingKey` file in the root directory. If the file doesn't exist,
-     * a new key is generated and saved. This ensures URLs remain valid across server restarts.
+     * When the host derives secrets ([SettingContext.deriveSecret]), the key is derived for
+     * `files-local/<name>`, so every server of the deployment signs and verifies with the same key
+     * and none is kept in the served directory. Otherwise the key is persisted in the `.signingKey`
+     * file in the root directory, generated and saved if the file doesn't exist, so URLs remain
+     * valid across server restarts.
      */
     private val key = run {
         val hmac = CryptographyProvider.Default.get(HMAC)
@@ -79,7 +82,9 @@ public class KotlinxIoExternalFileSystem(
 
         val keyFile = rootKFile.then(signingKeyFile)
 
-        if (keyFile.exists()) hmac.keyDecoder(digest).decodeFromByteArrayBlocking(format, keyFile.readByteArray())
+        val derived = context.deriveSecret("files-local/$name")
+        if (derived != null) hmac.keyDecoder(digest).decodeFromByteArrayBlocking(format, derived)
+        else if (keyFile.exists()) hmac.keyDecoder(digest).decodeFromByteArrayBlocking(format, keyFile.readByteArray())
         else {
             val key = hmac.keyGenerator(digest).generateKeyBlocking()
             keyFile.writeByteArray(key.encodeToByteArrayBlocking(format))
