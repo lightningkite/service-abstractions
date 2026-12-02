@@ -24,7 +24,7 @@ class LiteRtIntegrationTest {
             println("SKIP LiteRtIntegrationTest: LITERT_MODEL not set")
             return
         }
-        EmbeddedLlmSettings.ensureRegistered()
+        EmbeddedLlmAccess.Companion
         val access = LlmAccess.Settings("embedded://test?path=${liteRtModelPath.encodeURLParameter()}")
             .invoke("embedded", TestSettingContext()) as EmbeddedLlmAccess
         access.connect()

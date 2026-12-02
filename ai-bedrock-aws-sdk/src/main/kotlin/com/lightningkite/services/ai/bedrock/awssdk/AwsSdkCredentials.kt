@@ -49,54 +49,25 @@ public fun awsSdkProfileCredentials(profile: String): AwsCredentialsProvider =
     awsSdkCredentials(ProfileCredentialsProvider.create(profile))
 
 /**
- * Build [LlmAccess.Settings] for a Bedrock model whose credentials come from the AWS SDK. No
- * secret ever appears in the URL — resolution happens through the SDK's credential chain.
+ * Registers the `bedrock-sdk://` scheme on [LlmAccess.Settings]: a [BedrockLlmAccess] whose credentials
+ * come from the AWS SDK (see [awsSdkCredentials]), so no secret ever appears in the URL.  Code that
+ * only has a settings URL (e.g. from config) must reference `BedrockSdkLlm` once at startup.
  *
- * Produces `bedrock-sdk://<model-id>?region=<region>[&profile=<profile>][&downloadUrlAttachments=true]`.
+ * URL shape: `bedrock-sdk://?region=<region>[&profile=<profile>][&downloadUrlAttachments=true]`.
+ * The URL configures access only; pick the model per call with [com.lightningkite.services.ai.LlmModelId].
+ * Anything between `://` and `?` is ignored, so legacy `bedrock-sdk://<model-id>?...` URLs still load.
  *
- * @param modelId Bedrock model id (e.g. `anthropic.claude-3-5-haiku-20241022-v1:0`).
- * @param region AWS region; falls back to `AWS_REGION`, then `us-east-1`.
- * @param profile optional named profile; when null the full default credential chain is used.
- * @param downloadUrlAttachments see [BedrockLlmAccess.downloadUrlAttachments]; it lets prompts make the server fetch
- *   any link (server-side request forgery), so enable it only when attachment URLs come from trusted sources.
- */
-public fun LlmAccess.Settings.Companion.bedrockSdk(
-    modelId: String,
-    region: String? = null,
-    profile: String? = null,
-    downloadUrlAttachments: Boolean = false,
-): LlmAccess.Settings {
-    BedrockSdkLlm.ensureRegistered()
-    val params = buildList {
-        region?.let { add("region=$it") }
-        profile?.let { add("profile=$it") }
-        if (downloadUrlAttachments) add("downloadUrlAttachments=true")
-    }
-    val query = if (params.isEmpty()) "" else "?" + params.joinToString("&")
-    return LlmAccess.Settings("bedrock-sdk://$modelId$query")
-}
-
-/**
- * Registers the `bedrock-sdk://` URL scheme on [LlmAccess.Settings]. The scheme resolves
- * credentials via the AWS SDK (see [awsSdkCredentials]) and otherwise delegates to the
- * pure-Kotlin [BedrockLlmAccess].
- *
- * URL shape: `bedrock-sdk://<model-id>?region=<region>[&profile=<profile>][&downloadUrlAttachments=true]`.
+ * This module has no access class of its own (it builds ai-bedrock's [BedrockLlmAccess]), so the
+ * registration lives on this object instead of a companion.
  */
 public object BedrockSdkLlm {
     init {
-        // Idempotent guard mirrors the ai-bedrock registration: registering a scheme twice
-        // throws, which would be fatal if class-loading reached us from multiple paths.
         if (!LlmAccess.Settings.supports("bedrock-sdk")) {
             LlmAccess.Settings.register("bedrock-sdk") { name, url, context ->
                 val params = parseUrlParams(url)
                 val region = params["region"]
                     ?: System.getenv("AWS_REGION")
                     ?: "us-east-1"
-                val modelId = url.substringAfter("://", "").substringBefore("?")
-                require(modelId.isNotEmpty()) {
-                    "bedrock-sdk URL must include a model id: bedrock-sdk://<model-id>?region=<region>[&profile=<profile>]"
-                }
                 val provider = params["profile"]
                     ?.let(::awsSdkProfileCredentials)
                     ?: awsSdkCredentials()
@@ -111,8 +82,27 @@ public object BedrockSdkLlm {
         }
     }
 
-    /** No-op call site that forces this object's init to run, registering the scheme. */
-    public fun ensureRegistered() {}
+    /**
+     * Builds `bedrock-sdk://` access settings.
+     *
+     * @param region AWS region; falls back to `AWS_REGION`, then `us-east-1`.
+     * @param profile optional named profile; when null the full default credential chain is used.
+     * @param downloadUrlAttachments see [BedrockLlmAccess.downloadUrlAttachments]; it lets prompts make the server fetch
+     *   any link (server-side request forgery), so enable it only when attachment URLs come from trusted sources.
+     */
+    public fun LlmAccess.Settings.Companion.bedrockSdk(
+        region: String? = null,
+        profile: String? = null,
+        downloadUrlAttachments: Boolean = false,
+    ): LlmAccess.Settings {
+        val params = buildList {
+            region?.let { add("region=$it") }
+            profile?.let { add("profile=$it") }
+            if (downloadUrlAttachments) add("downloadUrlAttachments=true")
+        }
+        val query = if (params.isEmpty()) "" else "?" + params.joinToString("&")
+        return LlmAccess.Settings("bedrock-sdk://$query")
+    }
 }
 
 /** Parse `?a=b&c=d` query parameters; later duplicates win. Empty map when there's no query. */

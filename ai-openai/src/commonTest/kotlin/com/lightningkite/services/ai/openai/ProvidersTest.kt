@@ -1,183 +1,121 @@
+@file:OptIn(Untested::class)
+
 package com.lightningkite.services.ai.openai
 
+import com.lightningkite.services.TestSettingContext
+import com.lightningkite.services.Untested
 import com.lightningkite.services.ai.LlmAccess
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.azureOpenAi
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.cerebras
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.cohere
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.databricks
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.deepSeek
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.fireworks
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.geminiOpenAi
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.groq
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.leptonAi
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.lmStudio
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.mistral
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.nvidiaNim
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.ollamaOpenAi
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.openAiCompatible
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.openRouter
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.openai
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.ovhcloud
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.perplexity
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.sambaNova
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.togetherAi
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.vllm
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess.Companion.xai
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
 
 class ProvidersTest {
 
     @Test
     fun openai() {
-        val s = LlmAccess.Settings.openai("gpt-4o", apiKey = "sk-test")
-        assertEquals("openai://gpt-4o?apiKey=sk-test", s.url)
+        assertEquals("openai://?apiKey=sk-test", LlmAccess.Settings.openai(apiKey = "sk-test").url)
+        assertEquals("openai://", LlmAccess.Settings.openai().url)
     }
 
     @Test
     fun valuesRoundTripThroughTheUrl() {
         val key = "a+b c&d=e%f/g"
-        val s = LlmAccess.Settings.openai("gpt-4o", apiKey = key)
+        val s = LlmAccess.Settings.openai(apiKey = key)
         assertEquals(key, parseUrlParams(s.url)["apiKey"])
-        assertEquals("a b+c", parseUrlParams("openai://gpt-4o?apiKey=a+b%2Bc")["apiKey"])
+        assertEquals("a b+c", parseUrlParams("openai://?apiKey=a+b%2Bc")["apiKey"])
     }
 
     @Test
     fun openaiWithOrganization() {
-        val s = LlmAccess.Settings.openai("gpt-4o", apiKey = "sk-test", organization = "org-123")
-        assertTrue(s.url.contains("apiKey=sk-test"))
-        assertTrue(s.url.contains("organization=org-123"))
+        assertEquals(
+            "openai://?apiKey=sk-test&organization=org-123",
+            LlmAccess.Settings.openai(apiKey = "sk-test", organization = "org-123").url,
+        )
     }
 
     @Test
-    fun openRouter() {
-        val s = LlmAccess.Settings.openRouter("anthropic/claude-sonnet-4", apiKey = "sk-or-test")
-        assertTrue(s.url.startsWith("openai://anthropic/claude-sonnet-4?"))
-        assertTrue(s.url.contains("apiKey=sk-or-test"))
-        assertTrue(s.url.contains("baseUrl="))
-        assertTrue(s.url.contains("openrouter.ai"))
+    fun builderUrlLoadsWithItsBaseUrl() {
+        val access = LlmAccess.Settings.openRouter(apiKey = "sk-or-test")("test", TestSettingContext()) as OpenAiLlmAccess
+        assertEquals("https://openrouter.ai/api/v1", access.baseUrl)
+        assertEquals("sk-or-test", access.apiKey)
     }
 
     @Test
-    fun openRouterDefaultEnvVar() {
-        val s = LlmAccess.Settings.openRouter("openai/gpt-4o")
-        assertTrue(s.url.contains("OPENROUTER_API_KEY"))
-    }
-
-    @Test
-    fun groq() {
-        val s = LlmAccess.Settings.groq("llama-3.3-70b-versatile", apiKey = "gsk-test")
-        assertTrue(s.url.startsWith("openai://llama-3.3-70b-versatile?"))
-        assertTrue(s.url.contains("groq.com"))
-    }
-
-    @Test
-    fun togetherAi() {
-        val s = LlmAccess.Settings.togetherAi("meta-llama/Llama-3.3-70B-Instruct-Turbo", apiKey = "t-test")
-        assertTrue(s.url.contains("together.xyz"))
-    }
-
-    @Test
-    fun fireworks() {
-        val s = LlmAccess.Settings.fireworks("accounts/fireworks/models/llama-v3p3-70b-instruct", apiKey = "fw-test")
-        assertTrue(s.url.contains("fireworks.ai"))
-    }
-
-    @Test
-    fun perplexity() {
-        val s = LlmAccess.Settings.perplexity("sonar-pro", apiKey = "pplx-test")
-        assertTrue(s.url.contains("perplexity.ai"))
-    }
-
-    @Test
-    fun deepSeek() {
-        val s = LlmAccess.Settings.deepSeek("deepseek-chat", apiKey = "ds-test")
-        assertTrue(s.url.contains("deepseek.com"))
-    }
-
-    @Test
-    fun mistral() {
-        val s = LlmAccess.Settings.mistral("mistral-large-latest", apiKey = "m-test")
-        assertTrue(s.url.contains("mistral.ai"))
-    }
-
-    @Test
-    fun xai() {
-        val s = LlmAccess.Settings.xai("grok-3", apiKey = "xai-test")
-        assertTrue(s.url.contains("x.ai"))
-    }
-
-    @Test
-    fun cerebras() {
-        val s = LlmAccess.Settings.cerebras("llama-3.3-70b", apiKey = "cb-test")
-        assertTrue(s.url.contains("cerebras.ai"))
-    }
-
-    @Test
-    fun nvidiaNim() {
-        val s = LlmAccess.Settings.nvidiaNim("meta/llama-3.3-70b-instruct", apiKey = "nv-test")
-        assertTrue(s.url.contains("nvidia.com"))
-    }
-
-    @Test
-    fun sambaNova() {
-        val s = LlmAccess.Settings.sambaNova("Meta-Llama-3.3-70B-Instruct", apiKey = "sn-test")
-        assertTrue(s.url.contains("sambanova.ai"))
-    }
-
-    @Test
-    fun geminiOpenAi() {
-        val s = LlmAccess.Settings.geminiOpenAi("gemini-2.5-pro", apiKey = "g-test")
-        assertTrue(s.url.contains("googleapis.com"))
+    fun hostedProviders() {
+        assertEquals("openai://https://openrouter.ai/api/v1?apiKey=sk-or-test", LlmAccess.Settings.openRouter(apiKey = "sk-or-test").url)
+        assertEquals("openai://https://openrouter.ai/api/v1?apiKey=%24%7BOPENROUTER_API_KEY%7D", LlmAccess.Settings.openRouter().url)
+        assertEquals("openai://https://api.groq.com/openai/v1?apiKey=gsk-test", LlmAccess.Settings.groq(apiKey = "gsk-test").url)
+        assertEquals("openai://https://api.together.xyz/v1?apiKey=t-test", LlmAccess.Settings.togetherAi(apiKey = "t-test").url)
+        assertEquals("openai://https://api.fireworks.ai/inference/v1?apiKey=fw-test", LlmAccess.Settings.fireworks(apiKey = "fw-test").url)
+        assertEquals("openai://https://api.perplexity.ai?apiKey=pplx-test", LlmAccess.Settings.perplexity(apiKey = "pplx-test").url)
+        assertEquals("openai://https://api.deepseek.com/v1?apiKey=ds-test", LlmAccess.Settings.deepSeek(apiKey = "ds-test").url)
+        assertEquals("openai://https://api.mistral.ai/v1?apiKey=m-test", LlmAccess.Settings.mistral(apiKey = "m-test").url)
+        assertEquals("openai://https://api.x.ai/v1?apiKey=xai-test", LlmAccess.Settings.xai(apiKey = "xai-test").url)
+        assertEquals("openai://https://api.cerebras.ai/v1?apiKey=cb-test", LlmAccess.Settings.cerebras(apiKey = "cb-test").url)
+        assertEquals("openai://https://integrate.api.nvidia.com/v1?apiKey=nv-test", LlmAccess.Settings.nvidiaNim(apiKey = "nv-test").url)
+        assertEquals("openai://https://api.sambanova.ai/v1?apiKey=sn-test", LlmAccess.Settings.sambaNova(apiKey = "sn-test").url)
+        assertEquals("openai://https://generativelanguage.googleapis.com/v1beta/openai?apiKey=g-test", LlmAccess.Settings.geminiOpenAi(apiKey = "g-test").url)
+        assertEquals("openai://https://api.cohere.ai/compatibility/v1?apiKey=co-test", LlmAccess.Settings.cohere(apiKey = "co-test").url)
+        assertEquals("openai://https://api.lepton.ai/v1?apiKey=lp-test", LlmAccess.Settings.leptonAi(apiKey = "lp-test").url)
+        assertEquals("openai://https://api.ai.cloud.ovh.net/v1?apiKey=ovh-test", LlmAccess.Settings.ovhcloud(apiKey = "ovh-test").url)
     }
 
     @Test
     fun azureOpenAi() {
-        val s = LlmAccess.Settings.azureOpenAi(
-            resourceName = "my-resource",
-            deploymentId = "gpt-4o",
-            apiKey = "az-test",
+        assertEquals(
+            "openai://https://my-resource.openai.azure.com/openai/v1?apiKey=az-test",
+            LlmAccess.Settings.azureOpenAi(resourceName = "my-resource", apiKey = "az-test").url,
         )
-        assertTrue(s.url.contains("my-resource.openai.azure.com"))
-        assertTrue(s.url.contains("gpt-4o"))
     }
 
     @Test
-    fun cohere() {
-        val s = LlmAccess.Settings.cohere("command-r-plus", apiKey = "co-test")
-        assertTrue(s.url.contains("cohere.ai"))
+    fun baseUrlWithoutSchemeIsRejected() {
+        assertFailsWith<IllegalArgumentException> { LlmAccess.Settings.openAiCompatible(baseUrl = "my-server.example.com/v1") }
+        assertFailsWith<IllegalArgumentException> { LlmAccess.Settings.databricks(workspaceUrl = "my-ws.cloud.databricks.com") }
     }
 
     @Test
     fun databricks() {
-        val s = LlmAccess.Settings.databricks(
-            workspaceUrl = "https://my-ws.cloud.databricks.com",
-            modelId = "my-model",
-            apiKey = "db-test",
+        assertEquals(
+            "openai://https://my-ws.cloud.databricks.com/serving-endpoints?apiKey=db-test",
+            LlmAccess.Settings.databricks(workspaceUrl = "https://my-ws.cloud.databricks.com/", apiKey = "db-test").url,
         )
-        assertTrue(s.url.contains("databricks.com"))
     }
 
     @Test
-    fun leptonAi() {
-        val s = LlmAccess.Settings.leptonAi("llama-3.3-70b", apiKey = "lp-test")
-        assertTrue(s.url.contains("lepton.ai"))
-    }
-
-    @Test
-    fun ovhcloud() {
-        val s = LlmAccess.Settings.ovhcloud("Mistral-7B-Instruct-v0.3", apiKey = "ovh-test")
-        assertTrue(s.url.contains("ovh.net"))
-    }
-
-    @Test
-    fun lmStudio() {
-        val s = LlmAccess.Settings.lmStudio("qwen2.5-coder")
-        assertTrue(s.url.contains("localhost"))
-        assertTrue(s.url.contains("1234"))
-        assertTrue(s.url.contains("lm-studio"))
-    }
-
-    @Test
-    fun ollamaOpenAi() {
-        val s = LlmAccess.Settings.ollamaOpenAi("llama3.3")
-        assertTrue(s.url.contains("localhost"))
-        assertTrue(s.url.contains("11434"))
-    }
-
-    @Test
-    fun vllm() {
-        val s = LlmAccess.Settings.vllm("meta-llama/Llama-3.3-70B-Instruct")
-        assertTrue(s.url.contains("localhost"))
-        assertTrue(s.url.contains("8000"))
+    fun localServers() {
+        assertEquals("openai://http://localhost:1234/v1?apiKey=lm-studio", LlmAccess.Settings.lmStudio().url)
+        assertEquals("openai://http://localhost:11434/v1?apiKey=ollama", LlmAccess.Settings.ollamaOpenAi().url)
+        assertEquals("openai://http://gpu-box:8000/v1?apiKey=vllm", LlmAccess.Settings.vllm(host = "gpu-box").url)
     }
 
     @Test
     fun openAiCompatibleGeneric() {
-        val s = LlmAccess.Settings.openAiCompatible(
-            modelId = "my-model",
-            baseUrl = "https://my-server.example.com/v1",
-            apiKey = "test-key",
+        assertEquals(
+            "openai://https://my-server.example.com/v1?apiKey=test-key",
+            LlmAccess.Settings.openAiCompatible(baseUrl = "https://my-server.example.com/v1", apiKey = "test-key").url,
         )
-        assertTrue(s.url.contains("my-server.example.com"))
     }
 }

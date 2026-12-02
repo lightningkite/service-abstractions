@@ -3,7 +3,7 @@ package com.lightningkite.services.ai.openai.integration.lmstudio
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.ai.LlmAccess
 import com.lightningkite.services.ai.LlmModelId
-import com.lightningkite.services.ai.openai.OpenAiLlmSettings
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -42,7 +42,7 @@ internal object LmStudioTestConfig {
 
     init {
         // Ensure the openai:// scheme is registered before any Settings lookup.
-        OpenAiLlmSettings.ensureRegistered()
+        OpenAiLlmAccess.Companion
     }
 
     val baseUrl: String = (System.getenv("LMSTUDIO_BASE_URL") ?: "http://localhost:1234/v1")
@@ -136,7 +136,7 @@ internal object LmStudioTestConfig {
      */
     val service: LlmAccess by lazy {
         LlmAccess.Settings(
-            "openai://${cheapModel.id}?apiKey=$apiKey&baseUrl=$baseUrl",
+            "openai://$baseUrl?apiKey=$apiKey",
         )("lmstudio-integration", context)
     }
 

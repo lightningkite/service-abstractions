@@ -34,35 +34,14 @@ public fun awsSdkCredentials(
 }
 
 /**
- * Build [EmbeddingService.Settings] for a Bedrock embedding model whose credentials come from the AWS SDK.
- *
- * Produces `bedrock-sdk://<model-id>?region=<region>[&dimensions=<n>][&profile=<profile>]`.
- *
- * @param region AWS region; when null, `AWS_REGION` must be set.
- * @param dimensions vector length for models that offer a choice (Titan V2, Cohere Embed v4).
- * @param profile named profile from `~/.aws/config`; when null the SDK's default chain is used.
- */
-public fun EmbeddingService.Settings.Companion.bedrockSdk(
-    modelId: String,
-    region: String? = null,
-    dimensions: Int? = null,
-    profile: String? = null,
-): EmbeddingService.Settings {
-    BedrockSdkEmbedding.ensureRegistered()
-    val params = buildList {
-        region?.let { add("region=$it") }
-        dimensions?.let { add("dimensions=$it") }
-        profile?.let { add("profile=$it") }
-    }
-    val query = if (params.isEmpty()) "" else "?" + params.joinToString("&")
-    return EmbeddingService.Settings("bedrock-sdk://$modelId$query")
-}
-
-/**
  * Registers the `bedrock-sdk://` scheme on [EmbeddingService.Settings]: a [BedrockEmbeddingService] signing with
- * [awsSdkCredentials].
+ * [awsSdkCredentials].  Code that only has a settings URL (e.g. from config) must reference `BedrockSdkEmbedding`
+ * once at startup.
  *
  * URL shape: `bedrock-sdk://<model-id>?region=<region>[&dimensions=<n>][&profile=<profile>]`.
+ *
+ * This module has no service class of its own (it builds embedding-bedrock's [BedrockEmbeddingService]), so the
+ * registration lives on this object instead of a companion.
  */
 public object BedrockSdkEmbedding {
     init {
@@ -89,6 +68,26 @@ public object BedrockSdkEmbedding {
         }
     }
 
-    /** Forces this object's init, registering the scheme. */
-    public fun ensureRegistered() {}
+    /**
+     * Builds `bedrock-sdk://<model-id>` embedding settings whose credentials come from the AWS SDK.
+     *
+     * @param region AWS region; when null, `AWS_REGION` must be set.
+     * @param dimensions vector length for models that offer a choice (Titan V2, Cohere Embed v4).
+     * @param profile named profile from `~/.aws/config`; when null the SDK's default chain is used.
+     */
+    public fun EmbeddingService.Settings.Companion.bedrockSdk(
+        modelId: String,
+        region: String? = null,
+        dimensions: Int? = null,
+        profile: String? = null,
+    ): EmbeddingService.Settings {
+        val params = buildList {
+            region?.let { add("region=$it") }
+            dimensions?.let { add("dimensions=$it") }
+            profile?.let { add("profile=$it") }
+        }
+        val query = if (params.isEmpty()) "" else "?" + params.joinToString("&")
+        return EmbeddingService.Settings("bedrock-sdk://$modelId$query")
+    }
 }
+

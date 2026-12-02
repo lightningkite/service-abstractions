@@ -3,7 +3,7 @@ package com.lightningkite.services.ai.openai.integration
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.ai.LlmAccess
 import com.lightningkite.services.ai.LlmModelId
-import com.lightningkite.services.ai.openai.OpenAiLlmSettings
+import com.lightningkite.services.ai.openai.OpenAiLlmAccess
 import java.io.File
 import java.util.Properties
 
@@ -26,7 +26,7 @@ internal object OpenAiTestConfig {
 
     init {
         // Ensure the openai:// URL scheme is registered before any Settings lookup.
-        OpenAiLlmSettings.ensureRegistered()
+        OpenAiLlmAccess.Companion
     }
 
     /**
@@ -54,7 +54,7 @@ internal object OpenAiTestConfig {
      */
     val service: LlmAccess by lazy {
         val key = apiKey ?: error("OPENAI_API_KEY not set; tests should check apiKeyPresent first")
-        LlmAccess.Settings("openai://${cheapModel.id}?apiKey=$key")(
+        LlmAccess.Settings("openai://?apiKey=$key")(
             "openai-integration-test",
             context,
         )
@@ -65,7 +65,7 @@ internal object OpenAiTestConfig {
      * to verify auth failures surface as exceptions rather than silent empty responses.
      */
     val invalidCredentialsService: LlmAccess by lazy {
-        LlmAccess.Settings("openai://${cheapModel.id}?apiKey=sk-deliberately-invalid-key-for-tests")(
+        LlmAccess.Settings("openai://?apiKey=sk-deliberately-invalid-key-for-tests")(
             "openai-integration-test-bad-key",
             context,
         )

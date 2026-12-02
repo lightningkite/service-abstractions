@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package com.lightningkite.services.serializers
 
 import com.lightningkite.services.data.StringArrayFormat
@@ -12,7 +14,7 @@ import kotlinx.io.EOFException
 import kotlin.uuid.Uuid
 
 class KotlinBytesFormatTest {
-    val javaData = OldKotlinBytesFormat(EmptySerializersModule())
+    val javaData = KotlinBytesFormat(EmptySerializersModule())
     val stringArray = StringArrayFormat(EmptySerializersModule())
     val json = Json { serializersModule = EmptySerializersModule() }
 

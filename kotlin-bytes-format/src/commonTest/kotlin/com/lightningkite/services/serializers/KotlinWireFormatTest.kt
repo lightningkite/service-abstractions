@@ -1,4 +1,5 @@
 @file:OptIn(ExperimentalSerializationApi::class)
+@file:Suppress("DEPRECATION")
 
 package com.lightningkite.services.serializers
 
@@ -199,7 +200,7 @@ class KotlinWireFormatTest {
     @Test
     fun sizes() {
         val pet = Pet(name = "Rex", age = 3, nick = null, tags = listOf("a", null))
-        val old = OldKotlinBytesFormat(EmptySerializersModule()).encodeToByteArray(Pet.serializer(), pet)
+        val old = KotlinBytesFormat(EmptySerializersModule()).encodeToByteArray(Pet.serializer(), pet)
         assertContentEquals(hex("00 03526578 01 00000003 02 00 03 00000002 01 00 0161 00"), old)
         assertEquals(22, old.size)
         assertEquals(26, format.encodeToByteArray(Pet.serializer(), pet).size)
@@ -748,7 +749,7 @@ class KotlinWireFormatTest {
     fun uuidAndInstantSizes() {
         val wire = format.encodeToByteArray(Session.serializer(), Session(uuid, now)).size
         val asStrings = format.encodeToByteArray(StringSession.serializer(), StringSession(uuid.toString(), now.toString())).size
-        val old = OldKotlinBytesFormat(module).encodeToByteArray(Session.serializer(), Session(uuid, now)).size
+        val old = KotlinBytesFormat(module).encodeToByteArray(Session.serializer(), Session(uuid, now)).size
         println("Session(id, at): wire $wire, wire with string Uuid/Instant $asStrings, old $old")
         assertEquals(5 + 1 + 16 + 5 + 1 + 9, wire)
         assertTrue(asStrings > wire + 30)

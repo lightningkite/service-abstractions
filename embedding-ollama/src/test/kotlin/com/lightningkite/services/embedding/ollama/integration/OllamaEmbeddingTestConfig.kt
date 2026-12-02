@@ -3,7 +3,7 @@ package com.lightningkite.services.embedding.ollama.integration
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.embedding.EmbeddingModelId
 import com.lightningkite.services.embedding.EmbeddingService
-import com.lightningkite.services.embedding.ollama.OllamaEmbeddingSchemeRegistrar
+import com.lightningkite.services.embedding.ollama.OllamaEmbeddingService
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -71,7 +71,7 @@ internal object OllamaEmbeddingTestConfig {
     private val context: TestSettingContext by lazy { TestSettingContext() }
 
     val service: EmbeddingService by lazy {
-        OllamaEmbeddingSchemeRegistrar.ensureRegistered()
+        OllamaEmbeddingService.Companion
         EmbeddingService.Settings("ollama://${defaultModel.id}?baseUrl=$baseUrl")(
             "ollama-embedding-integration",
             context,

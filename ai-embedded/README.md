@@ -1,7 +1,7 @@
 # ai-embedded
 
 `LlmAccess` running a model on the device: `embedded://<model-name>?path=<model>`.
-See `EmbeddedLlmSettings` for every URL parameter.
+See `EmbeddedLlmAccess.Companion` for every URL parameter; reference it once at startup to register the scheme.
 
 | Platform | Engine | `path` |
 |---|---|---|

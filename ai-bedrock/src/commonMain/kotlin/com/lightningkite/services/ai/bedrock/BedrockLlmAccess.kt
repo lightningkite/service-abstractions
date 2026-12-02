@@ -214,15 +214,108 @@ public class BedrockLlmAccess(
         return HealthStatus(HealthStatus.Level.OK)
     }
 
+    /**
+     * Registers the `bedrock://` scheme on [LlmAccess.Settings].  Code that only has a settings URL
+     * (e.g. from config) must reference `BedrockLlmAccess.Companion` once at startup.
+     *
+     * The URL configures access only (credentials, region); pick the model per call with [LlmModelId].
+     *
+     * - `bedrock://?region=us-west-2` — credentials come from the default chain
+     *   (env vars `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN`).
+     * - `bedrock://<accessKeyId>:<secretKey>@?region=us-west-2` — static credentials
+     *   baked into the URL. Both fields support `${ENV_VAR}` expansion.
+     * - `bedrock://<profileName>@?region=us-west-2` — reads `~/.aws/credentials` for
+     *   the named profile (JVM only; other targets throw).
+     *
+     * If `region` is not given, `AWS_REGION` is consulted, then `us-east-1` as a last resort.
+     * Add `downloadUrlAttachments=true` to the query to enable [BedrockLlmAccess.downloadUrlAttachments].
+     *
+     * A legacy `bedrock://<model-id>?...` URL (optionally prefixed with credentials) still loads;
+     * the model id is ignored.
+     */
     public companion object {
         public const val SERVICE_NAME: String = "bedrock"
 
         init {
-            // Idempotent: registering the same scheme twice throws, which would be fatal if
-            // classloading reached us from multiple paths (tests + live code).
+            // Registering the same scheme twice throws, which would be fatal if classloading
+            // reached us from multiple paths (tests + live code).
             if (!LlmAccess.Settings.supports("bedrock")) {
-                registerBedrockUrlScheme()
+                LlmAccess.Settings.register("bedrock") { name, url, context ->
+                    val params = parseUrlParams(url)
+                    val region = params["region"]?.let(::resolveEnvVars)
+                        ?: getEnv("AWS_REGION")
+                        ?: "us-east-1"
+                    BedrockLlmAccess(
+                        name = name,
+                        context = context,
+                        region = region,
+                        credentialsProvider = parseAuthority(url.substringAfter("://", "").substringBefore("?")),
+                        downloadUrlAttachments = params["downloadUrlAttachments"]?.toBooleanStrictOrNull() ?: false,
+                    )
+                }
             }
+        }
+
+        /**
+         * Split the URL authority ("userinfo@model-id", "userinfo@" or just "model-id"/"") into a
+         * credentials provider. The model id portion, if present, is ignored.
+         *
+         * Credentials for the static/env/profile shapes are resolved eagerly here (so a bad URL fails
+         * fast at settings-instantiation) and wrapped as a non-refreshing static provider. Refreshable
+         * providers are the domain of the JVM-only `ai-bedrock-aws-sdk` module.
+         */
+        private fun parseAuthority(authority: String): AwsCredentialsProvider {
+            val credentials = if (authority.contains("@")) {
+                val userInfo = authority.substringBefore("@")
+                if (userInfo.contains(":")) {
+                    val accessKey = resolveEnvVars(userInfo.substringBefore(":"))
+                    val secretKey = resolveEnvVars(userInfo.substringAfter(":"))
+                    AwsCredentials(accessKey, secretKey)
+                } else {
+                    loadProfileCredentials(userInfo)
+                }
+            } else {
+                resolveDefaultChain()
+            }
+            return AwsCredentialsProvider.static(credentials)
+        }
+
+        /**
+         * Builds `bedrock://` access settings.  Pick the model per call with [LlmModelId].
+         *
+         * @param region AWS region to send requests to; must be where your model access is granted.
+         * @param accessKeyId when non-null, embedded in the URL as static credentials. Use the
+         *   `${VAR_NAME}` syntax inside to pull from the environment.
+         * @param secretAccessKey paired with [accessKeyId] — mandatory when [accessKeyId] is set.
+         * @param profile alternative to static creds: reference a profile from `~/.aws/credentials`
+         *   (JVM only).
+         * @param downloadUrlAttachments see [BedrockLlmAccess.downloadUrlAttachments]; it lets prompts make the server fetch
+         *   any link (server-side request forgery), so enable it only when attachment URLs come from trusted sources.
+         */
+        public fun LlmAccess.Settings.Companion.bedrock(
+            region: String? = null,
+            accessKeyId: String? = null,
+            secretAccessKey: String? = null,
+            profile: String? = null,
+            downloadUrlAttachments: Boolean = false,
+        ): LlmAccess.Settings {
+            require(accessKeyId == null || profile == null) {
+                "Specify either (accessKeyId, secretAccessKey) or profile — not both."
+            }
+            require((accessKeyId == null) == (secretAccessKey == null)) {
+                "accessKeyId and secretAccessKey must be provided together."
+            }
+            val authority = when {
+                accessKeyId != null -> "$accessKeyId:$secretAccessKey@"
+                profile != null -> "$profile@"
+                else -> ""
+            }
+            val params = buildList {
+                region?.let { add("region=$it") }
+                if (downloadUrlAttachments) add("downloadUrlAttachments=true")
+            }
+            val query = if (params.isEmpty()) "" else "?" + params.joinToString("&")
+            return LlmAccess.Settings("bedrock://$authority$query")
         }
 
         /**
@@ -805,4 +898,19 @@ public interface AmzDateClock {
             }
         }
     }
+}
+
+/**
+ * Parse URL query parameters into a map. Later duplicates win, matching the other LLM
+ * provider adapters.
+ */
+private fun parseUrlParams(url: String): Map<String, String> {
+    val queryString = url.substringAfter("?", "")
+    if (queryString.isEmpty()) return emptyMap()
+    return queryString.split("&")
+        .mapNotNull { param ->
+            val parts = param.split("=", limit = 2)
+            if (parts.size == 2) parts[0] to parts[1] else null
+        }
+        .toMap()
 }

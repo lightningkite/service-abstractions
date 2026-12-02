@@ -60,7 +60,7 @@ public class AnthropicLlmAccess(
     override val name: String,
     override val context: SettingContext,
     private val apiKey: String,
-    private val baseUrl: String = DEFAULT_BASE_URL,
+    public val baseUrl: String = DEFAULT_BASE_URL,
     private val anthropicVersion: String = DEFAULT_VERSION,
     private val defaultMaxTokens: Int = DEFAULT_MAX_TOKENS,
     public val directBrowserAccess: Boolean = false,
@@ -184,15 +184,88 @@ public class AnthropicLlmAccess(
         HealthStatus(HealthStatus.Level.ERROR, additionalMessage = e.message)
     }
 
+    /**
+     * Registers the `anthropic://` scheme on [LlmAccess.Settings].  Code that only has a settings URL
+     * (e.g. from config) must reference `AnthropicLlmAccess.Companion` once at startup.
+     *
+     * URL format:
+     * ```
+     * anthropic://[<base url>]?apiKey=<key>&version=<header>&maxTokens=<int>&directBrowserAccess=<true|false>
+     * ```
+     *
+     * The base URL goes right after `anthropic://` (e.g. `anthropic://https://my-gateway/anthropic?apiKey=...`);
+     * when absent, [DEFAULT_BASE_URL] is used.  A `baseUrl=<url>` query parameter is also accepted.
+     *
+     * `directBrowserAccess=true` lets a web page call Anthropic itself; see
+     * [AnthropicLlmAccess.directBrowserAccess] for why that exposes the key.
+     *
+     * This scheme configures *access* only (credentials, endpoint) — it is not tied to any one
+     * model. Which model to use for a given call is a [LlmModelId] passed to [LlmAccess.stream],
+     * not part of this URL.
+     *
+     * Anything after `anthropic://` that doesn't itself contain `://` is ignored, so legacy
+     * `anthropic://<model-id>?...` URLs still load, with the default base URL.
+     *
+     * When `apiKey` is absent, the `ANTHROPIC_API_KEY` environment variable is used;
+     * `${ENV_VAR}` syntax inside the value is expanded too.
+     */
     public companion object {
         public const val DEFAULT_BASE_URL: String = "https://api.anthropic.com"
         public const val DEFAULT_VERSION: String = "2023-06-01"
         public const val DEFAULT_MAX_TOKENS: Int = 4096
 
         init {
-            // Loading AnthropicLlmAccess also loads the URL scheme registration, so code that
-            // only references the class (e.g. live tests) doesn't need to call ensureRegistered.
-            AnthropicLlmSettings.ensureRegistered()
+            if (!LlmAccess.Settings.supports("anthropic")) {
+                LlmAccess.Settings.register("anthropic") { name, url, context ->
+                    val params = parseUrlParams(url)
+                    val apiKey = params["apiKey"]?.let(::resolveEnvVars)
+                        ?: getEnv("ANTHROPIC_API_KEY")
+                        ?: throw IllegalArgumentException(
+                            "Anthropic API key not provided in URL or ANTHROPIC_API_KEY environment variable",
+                        )
+                    val baseUrl = url.substringAfter("://").substringBefore("?", "").takeIf { "://" in it }
+                        ?: params["baseUrl"]?.let(::resolveEnvVars)?.trimEnd('/')
+                        ?: DEFAULT_BASE_URL
+                    val version = params["version"]?.let(::resolveEnvVars)
+                        ?: DEFAULT_VERSION
+                    val maxTokens = params["maxTokens"]?.toIntOrNull()
+                        ?: DEFAULT_MAX_TOKENS
+                    val directBrowserAccess = params["directBrowserAccess"]?.toBooleanStrict() ?: false
+                    AnthropicLlmAccess(
+                        name = name,
+                        context = context,
+                        apiKey = apiKey,
+                        baseUrl = baseUrl,
+                        anthropicVersion = version,
+                        defaultMaxTokens = maxTokens,
+                        directBrowserAccess = directBrowserAccess,
+                    )
+                }
+            }
+        }
+
+        /**
+         * Builds `anthropic://[<base url>]?...` access settings.  Pick the model per call with [LlmModelId].
+         *
+         * @param apiKey when non-null, embedded as the `apiKey` query parameter. When null, the
+         *   `ANTHROPIC_API_KEY` environment variable is consulted at instantiation time. Use
+         *   `"\${VAR_NAME}"` to reference any env var by name.
+         * @param baseUrl optional override for the API root (for proxies/gateways).
+         * @param directBrowserAccess see [AnthropicLlmAccess.directBrowserAccess].
+         */
+        public fun LlmAccess.Settings.Companion.anthropic(
+            apiKey: String? = null,
+            baseUrl: String? = null,
+            directBrowserAccess: Boolean = false,
+        ): LlmAccess.Settings {
+            // The parser can't tell a scheme-less base URL from a legacy model id, so it would silently ignore it.
+            require(baseUrl == null || "://" in baseUrl) { "baseUrl must include its scheme (e.g. https://), got '$baseUrl'" }
+            val parts = buildList {
+                apiKey?.let { add("apiKey=$it") }
+                if (directBrowserAccess) add("directBrowserAccess=true")
+            }
+            val query = if (parts.isEmpty()) "" else "?" + parts.joinToString("&")
+            return LlmAccess.Settings("anthropic://${baseUrl ?: ""}$query")
         }
 
         /**
@@ -679,4 +752,28 @@ internal fun parseRetryAfter(response: HttpResponse): Duration? {
     val raw = response.headers["retry-after"] ?: response.headers["Retry-After"] ?: return null
     val secs = raw.trim().toLongOrNull() ?: return null
     return secs.seconds
+}
+
+/**
+ * Parses URL query parameters into a map. Duplicate keys keep the last value,
+ * mirroring the pattern used by the other `LlmAccess` providers.
+ */
+private fun parseUrlParams(url: String): Map<String, String> {
+    val queryString = url.substringAfter("?", "")
+    if (queryString.isEmpty()) return emptyMap()
+    return queryString.split("&")
+        .mapNotNull { param ->
+            val parts = param.split("=", limit = 2)
+            if (parts.size == 2) parts[0] to parts[1] else null
+        }
+        .toMap()
+}
+
+/** Expands `${ENV_VAR}` placeholders using [getEnv]. Leaves unresolved refs untouched. */
+private fun resolveEnvVars(value: String): String {
+    val envVarPattern = """\$\{([^}]+)\}""".toRegex()
+    return envVarPattern.replace(value) { matchResult ->
+        val envVar = matchResult.groupValues[1]
+        getEnv(envVar) ?: matchResult.value
+    }
 }

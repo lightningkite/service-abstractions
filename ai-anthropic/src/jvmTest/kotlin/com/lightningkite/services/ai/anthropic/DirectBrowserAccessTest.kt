@@ -2,6 +2,7 @@ package com.lightningkite.services.ai.anthropic
 
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.ai.LlmAccess
+import com.lightningkite.services.ai.anthropic.AnthropicLlmAccess.Companion.anthropic
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -44,7 +45,7 @@ class DirectBrowserAccessTest {
 
     @Test
     fun urlSettingEnablesIt() {
-        AnthropicLlmSettings.ensureRegistered()
+        AnthropicLlmAccess.Companion
         fun access(settings: LlmAccess.Settings) = settings("test", TestSettingContext()) as AnthropicLlmAccess
         assertFalse(access(LlmAccess.Settings("anthropic://?apiKey=k")).directBrowserAccess)
         assertTrue(access(LlmAccess.Settings("anthropic://?apiKey=k&directBrowserAccess=true")).directBrowserAccess)

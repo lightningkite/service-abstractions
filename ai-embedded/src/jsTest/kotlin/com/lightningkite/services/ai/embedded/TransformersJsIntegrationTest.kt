@@ -18,7 +18,7 @@ import kotlin.time.Duration.Companion.minutes
 class TransformersJsIntegrationTest {
     @Test
     fun loadAndChat() = runTest(timeout = 3.minutes) {
-        EmbeddedLlmSettings.ensureRegistered()
+        EmbeddedLlmAccess.Companion
         val access = LlmAccess.Settings("embedded://tiny?path=onnx-community/tiny-random-LlamaForCausalLM-ONNX&dtype=fp32&runtimeUrl=/onnxruntime-web/&device=wasm")
             .invoke("embedded", TestSettingContext()) as EmbeddedLlmAccess
         access.connect()

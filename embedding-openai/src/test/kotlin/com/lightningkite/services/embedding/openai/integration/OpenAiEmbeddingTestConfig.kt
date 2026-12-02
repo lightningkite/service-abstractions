@@ -3,7 +3,7 @@ package com.lightningkite.services.embedding.openai.integration
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.embedding.EmbeddingModelId
 import com.lightningkite.services.embedding.EmbeddingService
-import com.lightningkite.services.embedding.openai.OpenAiEmbeddingSettings
+import com.lightningkite.services.embedding.openai.OpenAiEmbeddingService
 import java.io.File
 import java.util.Properties
 
@@ -16,7 +16,7 @@ import java.util.Properties
 internal object OpenAiEmbeddingTestConfig {
 
     init {
-        OpenAiEmbeddingSettings.ensureRegistered()
+        OpenAiEmbeddingService.Companion
     }
 
     val defaultModel: EmbeddingModelId = EmbeddingModelId("text-embedding-3-small")

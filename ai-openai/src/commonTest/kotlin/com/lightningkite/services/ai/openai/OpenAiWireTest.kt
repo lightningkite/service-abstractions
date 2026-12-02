@@ -379,7 +379,7 @@ class OpenAiWireTest {
     @Test
     fun urlSchemeRegistrationLoadsWithoutEnvVar() {
         // Force class init. We expect "openai" to be among the registered schemes.
-        OpenAiLlmSettings.ensureRegistered()
+        OpenAiLlmAccess.Companion
         assertTrue("openai" in com.lightningkite.services.ai.LlmAccess.Settings.options)
     }
 

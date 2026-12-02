@@ -3,7 +3,7 @@ package com.lightningkite.services.ai.bedrock.integration
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.ai.LlmAccess
 import com.lightningkite.services.ai.LlmModelId
-import com.lightningkite.services.ai.bedrock.BedrockLlmSettings
+import com.lightningkite.services.ai.bedrock.BedrockLlmAccess
 
 /**
  * Shared setup + **model matrix** for the live Bedrock integration suites in this package.
@@ -58,14 +58,14 @@ internal object BedrockTestConfig {
      */
     @Synchronized
     fun serviceFor(modelId: String): LlmAccess = services.getOrPut(modelId) {
-        BedrockLlmSettings.ensureRegistered()
+        BedrockLlmAccess.Companion
         if (!servicePresent) {
             error("BedrockTestConfig.serviceFor accessed without AWS credentials; gate on servicePresent first")
         }
         val url = if (profileAvailable(AWS_PROFILE)) {
-            "bedrock://$AWS_PROFILE@$modelId?region=$region"
+            "bedrock://$AWS_PROFILE@?region=$region"
         } else {
-            "bedrock://$modelId?region=$region"
+            "bedrock://?region=$region"
         }
         LlmAccess.Settings(url)("bedrock-integration-$modelId", context)
     }

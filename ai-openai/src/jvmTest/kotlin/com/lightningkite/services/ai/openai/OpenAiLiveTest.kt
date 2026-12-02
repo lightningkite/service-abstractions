@@ -37,7 +37,7 @@ class OpenAiLiveTest {
             println("SKIP OpenAiLiveTest.simpleInference: OPENAI_API_KEY not set")
             return@runTest
         }
-        val access: LlmAccess = LlmAccess.Settings("openai://gpt-4o-mini?apiKey=$key")
+        val access: LlmAccess = LlmAccess.Settings("openai://?apiKey=$key")
             .invoke("live-test", context)
         val result = access.inference(
             model = LlmModelId("gpt-4o-mini"),
@@ -63,7 +63,7 @@ class OpenAiLiveTest {
             println("SKIP OpenAiLiveTest.streamingProducesDeltasAndTerminates: OPENAI_API_KEY not set")
             return@runTest
         }
-        val access: LlmAccess = LlmAccess.Settings("openai://gpt-4o-mini?apiKey=$key")
+        val access: LlmAccess = LlmAccess.Settings("openai://?apiKey=$key")
             .invoke("live-test", context)
         val events = access.stream(
             model = LlmModelId("gpt-4o-mini"),

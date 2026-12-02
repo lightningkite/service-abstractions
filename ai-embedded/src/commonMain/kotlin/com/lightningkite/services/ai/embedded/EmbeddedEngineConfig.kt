@@ -1,6 +1,6 @@
 package com.lightningkite.services.ai.embedded
 
-/** Parsed from the `embedded://` URL; see [EmbeddedLlmSettings] for what each field means per platform. */
+/** Parsed from the `embedded://` URL; see [EmbeddedLlmAccess.Companion] for what each field means per platform. */
 internal data class EmbeddedEngineConfig(
     val modelName: String,
     val modelPath: String,

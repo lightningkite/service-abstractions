@@ -9,33 +9,29 @@ import kotlinx.serialization.json.JsonPrimitive
  * Configures Ollama access for LLM inference.
  *
  * Ollama is self-hosted and requires no API keys or cloud resources.
- * This simply generates the `ollama://` settings URL.
+ * This simply generates the `ollama://?baseUrl=<url>` settings URL.  Pick the model per call with
+ * [com.lightningkite.services.ai.LlmModelId]; these settings are access only.
  *
  * ```kotlin
  * context(emitter) {
- *     need<LlmAccess.Settings>("llm").ollama(modelId = "llama3")
+ *     need<LlmAccess.Settings>("llm").ollama()
  *
  *     // Or with a remote Ollama server:
- *     need<LlmAccess.Settings>("llm").ollama(
- *         modelId = "mistral",
- *         baseUrl = "http://ollama.internal:11434"
- *     )
+ *     need<LlmAccess.Settings>("llm").ollama(baseUrl = "http://ollama.internal:11434")
  * }
  * ```
  *
- * @param modelId Ollama model name (e.g., "llama3", "mistral", "codellama").
  * @param baseUrl Ollama server URL. Defaults to `http://localhost:11434`.
  */
 context(emitter: TerraformEmitter)
 public fun TerraformNeed<LlmAccess.Settings>.ollama(
-    modelId: String,
     baseUrl: String = "http://localhost:11434",
 ): Unit {
     if (!LlmAccess.Settings.supports("ollama")) {
         throw IllegalArgumentException(
             "The 'ollama' scheme is not registered on LlmAccess.Settings. " +
-                "Add the ai-ollama dependency and reference OllamaSchemeRegistrar.ensureRegistered()."
+                "Add the ai-ollama dependency and reference OllamaLlmAccess.Companion."
         )
     }
-    emitter.fulfillSetting(name, JsonPrimitive("ollama://${modelId}?baseUrl=${baseUrl}"))
+    emitter.fulfillSetting(name, JsonPrimitive("ollama://?baseUrl=$baseUrl"))
 }

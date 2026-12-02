@@ -1,6 +1,6 @@
 # KotlinWireFormat: an evolvable binary format (spec)
 
-Status: approved and implemented (`KotlinWireFormat.kt`, `OldKotlinBytesFormat` in `KotlinBytesFormat.kt`).
+Status: approved and implemented (`KotlinWireFormat.kt`; `KotlinBytesFormat` deprecated).
 
 ## Problem
 
@@ -16,10 +16,8 @@ It still holds data people rely on (tokens in clients, WebSocket rows in DynamoD
 
 ## Decisions
 
-1. Freeze the current class as `OldKotlinBytesFormat` (same file, same wire format, KDoc says "read existing data
-   only").  Add `@Deprecated("Positional format that can't evolve; use KotlinWireFormat for new data. Keep this only to
-   read data already written.", ReplaceWith("OldKotlinBytesFormat")) public typealias KotlinBytesFormat =
-   OldKotlinBytesFormat`.  Constructor calls through the typealias keep compiling.  Its decoder keeps only the
+1. Deprecate `KotlinBytesFormat` in place (same name, same wire format); no replacement is offered because the
+   formats are incompatible.  Its decoder keeps only the
    end-of-input fix (input ending where an optional field's marker is expected ends the object); the uncommitted
    peek-marker heuristic is reverted because `PartialSerializer` writes markers in insertion order.
 2. New `KotlinWireFormat(serializersModule): BinaryFormat` in the same module (`kotlin-bytes-format`, package
@@ -65,7 +63,7 @@ Non-goals:
 - Interop with protobuf or other languages; a schema/IDL.
 - Preserving unknown fields across decode/re-encode (no place for them in a Kotlin object).
 - Changing nullability or type of *list elements, map keys/values, or top-level values* compatibly (see rules).
-- Reading `OldKotlinBytesFormat` data: callers choose the format (Migration).
+- Reading data written in `KotlinBytesFormat`: Lightning Server drops it (Migration).
 
 ## Wire format
 
@@ -230,32 +228,25 @@ Only lightning-server uses the format (`core` has `api(sa.kotlin.bytes.format)`)
 LS.  No other Service Abstractions module depends on it.
 
 All callers go through `Serialization.kotlinBytesFormat` (`core/.../serialization/Serialization.kt`).  Add
-`open val kotlinWireFormat = KotlinWireFormat(serializersModule)`; retype the old property to `OldKotlinBytesFormat`
-and keep it for reading.
+`open val kotlinWireFormat = KotlinWireFormat(serializersModule)`; deprecate the old property.
 
-| Caller (lightning-server) | Data | Lifetime / who reads | Read-side choice |
+| Caller (lightning-server) | Data | Lifetime / who reads | Change |
 |---|---|---|---|
-| `sessions/.../PublicTinyTokenFormat` | `Authentication`, signed, in client tokens | `expiration` (default 5 min, configurable); any server version | prefix `tw/` (old `tt/`) |
-| `sessions/.../PrivateTinyTokenFormat` | `Authentication`, encrypted | same | prefix `w/` |
-| `sessions/.../JwtTokenFormat` | `Authentication.cache` bytes in a claim | token lifetime | new claim `wireCache`; the old claim reads as old |
-| `core/.../AnonType` (`value`, lazy encode) | type-erased blobs: WS state, task input, WS publish data | depends on container, below | the container records the format (below) |
-| `core/.../data/SerializableCache` | `Expiring<T>` blobs inside `Authentication.cache`, `WebSocketConnectRequest.cache`, `Execution.context` | as long as the container (tokens, DynamoDB rows, task payloads) | follows its container: new token prefix or row attribute means new format |
-| `engine-aws-serverless/.../AwsWebSocketDynamoDb` | `WebSocketConnectRequest` and state bytes in DynamoDB rows | socket lifetime (hours); read by every version during a deploy | new attributes `wsWireRequest` / `wsWireState`; old attributes read as old |
-| `engine-aws-serverless/.../AwsAdapterWs` (`encoding`, publish) | handler storage state (persisted, as above); `WebSocketPublish.data` | publish: async Lambda invoke pinned to `AWS_LAMBDA_FUNCTION_VERSION`, so same code reads it | state: `wsWireState`; publish: just switch |
-| `engine-aws-serverless/.../AwsAdapterTask` | `TaskInvoke.input` | async invoke pinned to the same function version (retries up to 6 h, same version) | just switch |
-| `core/.../websockets/QueryParamWebSocketHandler`, `MultiplexWebSocketHandler` (state) | handler state via `AnonType` | DynamoDB rows on AWS, memory elsewhere | via `AnonType` |
-| `MultiplexWebSocketHandler.messageFromClient` (binary frames, `externalSerialization`) | client-sent `MultiplexMessage` | external clients; none found in the searched repos | switch to the new format |
-| `core/.../registerBasicMediaTypeCoders` (`application/x-lightningserver-kotlin-bytes`) | HTTP bodies | external clients | new media type `application/x-lightningserver-kotlin-wire`; the old one stays registered for reading |
-| `auth/.../Authentication.kt` "Keep last" comment on `audience` | | | delete once no server writes old tokens or rows |
-| Tests: `ReleasedTokenCompatibilityTest`, `LegacySocketRowFixture`, `AwsAdapterWsLegacyStateRowTest`, `WebSocketConnectRequestTest`, `AnonTypeTest`, `SerializationTest` | legacy fixtures | | keep on `OldKotlinBytesFormat`; add new-format counterparts |
+| `sessions/.../PublicTinyTokenFormat` | `Authentication`, signed, in client tokens | `expiration` (default 5 min, configurable) | prefix `tt/<principal>/v1/`; `tt/<principal>/` tokens no longer read |
+| `sessions/.../PrivateTinyTokenFormat` | `Authentication`, encrypted | same | prefix `<principal>/v1/`; `<principal>/` tokens no longer read |
+| `sessions/.../JwtTokenFormat` | `Authentication.cache` bytes in a claim | token lifetime | new claim `wireCache`; an old token's `cache` claim is ignored |
+| `core/.../AnonType`, `data/SerializableCache` | type-erased blobs inside the containers here | as long as the container | follow their container |
+| `engine-aws-serverless/.../AwsWebSocketDynamoDb` | `WebSocketConnectRequest` and state bytes in DynamoDB rows | socket lifetime (hours) | new attributes `wsWireRequest` / `wsWireState`; a row with only the old ones is ended as stale |
+| `engine-aws-serverless/.../AwsAdapterWs`, `AwsAdapterTask` | publish data, task input | async invoke pinned to the same function version | just switch |
+| `MultiplexWebSocketHandler.messageFromClient` (binary frames) | client-sent `MultiplexMessage` | external clients; none found | switch |
+| `core/.../registerBasicMediaTypeCoders` | HTTP bodies | external clients | new media type `application/x-lightningserver-kotlin-wire`; `application/x-lightningserver-kotlin-bytes` stays on the deprecated format |
 
-The bytes carry no format marker, so every persisted or transmitted blob must have its format recorded beside it.
+The bytes carry no format marker, so every persisted or transmitted blob records its format beside it: the version in
+a token prefix, the claim, the attribute or the media type.  The next incompatible change adds `/v2/` and so on.
 
-Rollout: one LS release (implemented in lightning-server) writes the new format immediately and reads both, choosing
-by the prefix, claim, attribute or media type above.  During a rolling deploy an old server can't read what a new
-one wrote, so tokens and sockets handed between them fail briefly; accepted.  `OldKotlinBytesFormat` stays only to
-read old data wherever it can still exist (unexpired tokens, open sockets' rows), and is removed a release or two
-later.
+Rollout: one LS release writes and reads only the new format.  Tokens, JWT caches and socket rows written before it are
+dropped (the client signs in again or reconnects); the branch was never released, and supporting a five-minute token
+lifetime wasn't worth the code.
 
 ## Test plan
 
@@ -272,7 +263,7 @@ sandbox; ask the user).
 3. Evolution: for each table row, `V1`/`V2` classes sharing a `@SerialName`; encode with one, decode with the other,
    assert the value or the exception.
 4. Cross-version fixtures: hex captured from the first released `KotlinWireFormat` and from the released
-   `OldKotlinBytesFormat` (existing tests' data), decoded by current code forever.  Never regenerated; new versions add
+   `KotlinBytesFormat` (existing tests' data), decoded by current code forever.  Never regenerated; new versions add
    fixtures.
 5. Strictness: trailing bytes, truncated payload, length past end, 11-byte
    varint, `Boolean` 2, `Long` into `Int` out of range, duplicate key, NULL for a non-null field, wrong wire type,
@@ -280,8 +271,8 @@ sandbox; ask the user).
    `field258524`/`field688200`, which collide at 31 bits).
 6. Fuzz: random and mutated golden inputs decode or throw `SerializationException`, never another exception or a huge
    allocation.
-7. lightning-server: tokens with old prefix still read, new prefix round-trips; `LegacySocketRowFixture` rows decode via
-   their old attributes; old-bytes `AnonType` and `SerializableCache` entries decode.
+7. lightning-server: new prefixes round-trip and old-prefix tokens read as absent; `LegacySocketRowFixture` rows are
+   ended as stale.
 8. Size report (printed, with loose upper bounds): `Authentication`, `WebSocketConnectRequest`, `Expiring<User>` in
    both formats.
 
@@ -301,6 +292,7 @@ were inserted out of order ended early and left its marker for the parent.  Reve
 
 5. Binary multiplex frames and HTTP bodies: none found in other clients, so they switch to the new format; the old
    media type stays registered for reading.
-6. `PrivateTinyTokenFormat` uses prefix `w/`, `PublicTinyTokenFormat` `tw/`, JWT the claim `wireCache`.
+6. `PrivateTinyTokenFormat` uses prefix `<principal>/v1/`, `PublicTinyTokenFormat` `tt/<principal>/v1/`, JWT the
+   claim `wireCache`.
 7. One LS release that writes the new format immediately; brief rolling-deploy failures accepted.
-8. `OldKotlinBytesFormat` is kept only for reading old data where it can exist, and removed in a release or two.
+8. No reading of old-format data in Lightning Server; `KotlinBytesFormat` is only deprecated.

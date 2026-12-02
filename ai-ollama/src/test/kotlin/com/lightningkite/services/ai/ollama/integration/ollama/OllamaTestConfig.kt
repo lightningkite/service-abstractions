@@ -3,7 +3,7 @@ package com.lightningkite.services.ai.ollama.integration.ollama
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.ai.LlmAccess
 import com.lightningkite.services.ai.LlmModelId
-import com.lightningkite.services.ai.ollama.OllamaSchemeRegistrar
+import com.lightningkite.services.ai.ollama.OllamaLlmAccess
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -122,7 +122,7 @@ internal object OllamaTestConfig {
      * can be loaded without a running server.
      */
     val service: LlmAccess by lazy {
-        OllamaSchemeRegistrar.ensureRegistered()
+        OllamaLlmAccess.Companion
         LlmAccess.Settings("ollama://${cheapModel.id}?baseUrl=$baseUrl")(
             "ollama-integration",
             context,

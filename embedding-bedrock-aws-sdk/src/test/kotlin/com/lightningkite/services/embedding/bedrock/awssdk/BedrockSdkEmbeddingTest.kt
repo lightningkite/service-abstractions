@@ -3,6 +3,7 @@ package com.lightningkite.services.embedding.bedrock.awssdk
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.embedding.EmbeddingService
 import com.lightningkite.services.embedding.bedrock.BedrockEmbeddingService
+import com.lightningkite.services.embedding.bedrock.awssdk.BedrockSdkEmbedding.bedrockSdk
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.security.MessageDigest
@@ -24,7 +25,7 @@ class BedrockSdkEmbeddingTest {
 
     @BeforeTest
     fun pointSdkAtFakeFiles() {
-        BedrockSdkEmbedding.ensureRegistered()
+        BedrockSdkEmbedding
         System.setProperty("aws.configFile", config.path)
         System.setProperty("aws.sharedCredentialsFile", File(dir, "credentials").path)
         System.setProperty("aws.loginCacheDirectory", File(dir, "login-cache").path)

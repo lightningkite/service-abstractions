@@ -4,6 +4,7 @@ import com.lightningkite.services.SettingContext
 import com.lightningkite.services.data.HealthStatus
 import com.lightningkite.services.data.MediaType
 import com.lightningkite.services.ai.LlmAccess
+import com.lightningkite.services.ai.anthropic.AnthropicLlmAccess.Companion.anthropic
 import com.lightningkite.services.ai.LlmModelInfo
 import com.lightningkite.services.ai.LlmReasoningEffort
 import com.lightningkite.services.ai.inference
@@ -33,6 +34,7 @@ import kotlinx.serialization.modules.EmptySerializersModule
 import kotlinx.serialization.serializer
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -601,18 +603,6 @@ class AnthropicWireTest {
     }
 
     @Test
-    fun ensureRegisteredExposesSchemeWithoutTouchingAccessClass() {
-        // ensureRegistered() is the public entry point for callers that only have the
-        // settings URL and never name AnthropicLlmAccess directly. Calling it must force
-        // the scheme registration path.
-        AnthropicLlmSettings.ensureRegistered()
-        assertTrue(
-            com.lightningkite.services.ai.LlmAccess.Settings.supports("anthropic"),
-            "ensureRegistered must guarantee the anthropic scheme is available",
-        )
-    }
-
-    @Test
     fun findKnownModelMatchesLongestPrefix() {
         // Dated snapshots such as `claude-sonnet-4-5-20250929` must resolve to the curated
         // `claude-sonnet-4-5` entry — NOT fall back to `claude-sonnet-4`, which would return
@@ -635,16 +625,19 @@ class AnthropicWireTest {
 
     @Test
     fun companionHelperBuildsCorrectUrl() {
-        // The builder configures access only (no model bound to the URL) — modelId is
-        // accepted for backward compatibility but has no effect on the built URL.
-        val settings = com.lightningkite.services.ai.LlmAccess.Settings.Companion.anthropic(
-            modelId = "claude-haiku-4-5",
+        val settings = LlmAccess.Settings.anthropic(
             apiKey = "key-123",
             baseUrl = "https://proxy.example.com",
         )
-        assertTrue(settings.url.startsWith("anthropic://?"))
-        assertTrue("apiKey=key-123" in settings.url)
-        assertTrue("baseUrl=https://proxy.example.com" in settings.url)
+        assertEquals("anthropic://https://proxy.example.com?apiKey=key-123", settings.url)
+        val access = settings("probe", com.lightningkite.services.TestSettingContext()) as AnthropicLlmAccess
+        assertEquals("https://proxy.example.com", access.baseUrl)
+        assertEquals("anthropic://?apiKey=k", LlmAccess.Settings.anthropic(apiKey = "k").url)
+    }
+
+    @Test
+    fun builderRejectsBaseUrlWithoutScheme() {
+        assertFailsWith<IllegalArgumentException> { LlmAccess.Settings.anthropic(apiKey = "k", baseUrl = "proxy.example.com") }
     }
 
     @Test

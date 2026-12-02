@@ -163,7 +163,7 @@ class EmbeddedLlmAccessTest {
 
     @Test
     fun urlKeepsTheModelNameCase() {
-        EmbeddedLlmSettings.ensureRegistered()
+        EmbeddedLlmAccess.Companion
         val access = LlmAccess.Settings("embedded://Qwen3-0.6B?path=/models/q.litertlm&threads=2")
             .invoke("embedded", TestSettingContext()) as EmbeddedLlmAccess
         assertEquals("Qwen3-0.6B", access.config.modelName)
@@ -172,7 +172,7 @@ class EmbeddedLlmAccessTest {
 
     @Test
     fun urlRejectsMissingPathAndBadNumbers() {
-        EmbeddedLlmSettings.ensureRegistered()
+        EmbeddedLlmAccess.Companion
         fun load(url: String) = LlmAccess.Settings(url).invoke("embedded", TestSettingContext())
         assertFailsWith<IllegalArgumentException> { load("embedded://m") }
         assertFailsWith<NumberFormatException> { load("embedded://m?path=p&threads=four") }

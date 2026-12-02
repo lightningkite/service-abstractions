@@ -6,7 +6,8 @@ Every URL scheme each service accepts, taken from the registration code, not fro
 
 **Preload** is the class that registers the scheme.  Reference it once at startup, before any settings are parsed, or the scheme gives "No handler":
 - `X.Companion` means touch the companion object, e.g. `MongoDatabase.Companion`.  This initializes the class and runs its `init {}`.
-- `X.ensureRegistered()` / `X.register()` means call that no-op.
+- `X.register()` means call that no-op.
+- A bare object name (e.g. `BedrockSdkLlm`) means touch that object.
 - **—** means the scheme is built into the `Settings` type's own module, so nothing needs preloading.
 
 `[...]` marks optional parts.  For the full parameter lists, see each service's section.
@@ -67,16 +68,16 @@ Every URL scheme each service accepts, taken from the registration code, not fro
 | | `fcm://<path-to-service-account.json>` | `FcmNotificationClient.Companion` |
 | **Phone calls** | `console` / `test` | — |
 | | `twilio://<accountSid>:<authToken>@<fromPhone>` or `twilio://<accountSid>-<keySid>:<keySecret>@<fromPhone>` | `TwilioPhoneCallService.Companion` |
-| **LLM Access** | `anthropic://?apiKey=<key>` | `AnthropicLlmSettings.ensureRegistered()` |
-| | `openai://?apiKey=<key>[&baseUrl=<url>]` | `OpenAiLlmSettings.ensureRegistered()` |
-| | `ollama://[<model>]?baseUrl=<url>&autoStart=<bool>&autoPull=<bool>` | `OllamaSchemeRegistrar.ensureRegistered()` |
-| | `bedrock://[<accessKeyId>:<secretKey>@ or <profile>@]?region=<region>` | `BedrockLlmSettings.ensureRegistered()` |
-| | `bedrock-sdk://<model-id>?region=<region>[&profile=<profile>]` | `BedrockSdkLlm.ensureRegistered()` |
-| | `embedded://<model-name>?path=<model path or HF id>` | `EmbeddedLlmSettings.ensureRegistered()` |
-| **Embeddings** | `openai://<model-id>?apiKey=<key>[&dimensions=<n>]` | `OpenAiEmbeddingSettings.ensureRegistered()` |
-| | `ollama://<model>?baseUrl=<url>` | `OllamaEmbeddingSchemeRegistrar.ensureRegistered()` |
-| | `bedrock://[<profile>@]<model-id>?region=<region>` | `BedrockEmbeddingSettings.ensureRegistered()` |
-| | `bedrock-sdk://<model-id>?region=<region>` | `BedrockSdkEmbedding.ensureRegistered()` |
+| **LLM Access** | `anthropic://[<base url>]?apiKey=<key>` | `AnthropicLlmAccess.Companion` |
+| | `openai://[<base url>]?apiKey=<key>` | `OpenAiLlmAccess.Companion` |
+| | `ollama://[<model>]?baseUrl=<url>&autoStart=<bool>&autoPull=<bool>` | `OllamaLlmAccess.Companion` |
+| | `bedrock://[<accessKeyId>:<secretKey>@ or <profile>@]?region=<region>` | `BedrockLlmAccess.Companion` |
+| | `bedrock-sdk://?region=<region>[&profile=<profile>]` | `BedrockSdkLlm` |
+| | `embedded://<model-name>?path=<model path or HF id>` | `EmbeddedLlmAccess.Companion` |
+| **Embeddings** | `openai://<model-id>?apiKey=<key>[&dimensions=<n>]` | `OpenAiEmbeddingService.Companion` |
+| | `ollama://<model>?baseUrl=<url>` | `OllamaEmbeddingService.Companion` |
+| | `bedrock://[<profile>@]<model-id>?region=<region>` | `BedrockEmbeddingService.Companion` |
+| | `bedrock-sdk://<model-id>?region=<region>` | `BedrockSdkEmbedding` |
 | **Speech-to-text** | `test` / `console` | — |
 | | `openai://<apiKey>@<model>` | `OpenAISpeechToTextService.Companion` |
 | | `elevenlabs://<apiKey>@<model>` | `ElevenLabsSpeechToTextService.Companion` |
@@ -107,7 +108,7 @@ Every URL scheme each service accepts, taken from the registration code, not fro
 - Each service has a `Settings` type, usually `@JvmInline value class Settings(val url: String)`.  Telemetry is the exception: it's a data class with extra fields (see [Telemetry](#telemetry)).
 - `UrlSettingParser.parse` uses `url.substringBefore("://")` as the key (`basis/src/commonMain/kotlin/com/lightningkite/services/UrlSettingParser.kt`).  A URL without `://` uses the whole string as the key, so bare `ram`, `test`, `console`, `noop` all work.
 - An unknown scheme throws `IllegalArgumentException("No handler <key> ... available handlers are ...")`.  If a scheme you expect is missing from that list, its module isn't loaded.
-- Handlers register in the implementation's companion `init {}`.  Being on the classpath isn't enough: the class must be initialized first.  Some modules expose a no-op you can call at startup for this: `ensureRegistered()` (ai-*, embedding-*) or `register()` (otel-jvm, telemetry-sentry, `LoggingTelemetryBackend`).  For other modules, reference the implementation class or its `Settings.Companion` builder.
+- Handlers register in the implementation's companion `init {}`.  Being on the classpath isn't enough: the class must be initialized first.  Some modules expose a no-op you can call at startup for this: `register()` (otel-jvm, telemetry-sentry, `LoggingTelemetryBackend`).  The `*-aws-sdk` modules have no class of their own, so they register in an object (`BedrockSdkLlm`, `BedrockSdkEmbedding`).  For other modules, reference the implementation's companion or call a `Settings.Companion` builder from it.
 - Registering the same scheme twice throws `Error`, so a library can't hijack a scheme.
 - The same scheme can mean different things on different services, e.g. `redis://` for Cache and for PubSub.  Each section below covers one service.
 - `${VAR}` env-var expansion works only where a section says so.  In most handlers, an unset `${VAR}` stays in the URL as literal text.
@@ -874,15 +875,15 @@ Type: `LlmAccess.Settings(val url: String)` (`@JvmInline` value class, `ai/src/c
 
 ### `anthropic://`
 
-Module: `ai-anthropic`. `ai-anthropic/src/main/kotlin/com/lightningkite/services/ai/anthropic/Settings.kt:38`
+Module: `ai-anthropic`. `ai-anthropic/src/commonMain/kotlin/com/lightningkite/services/ai/anthropic/AnthropicLlmAccess.kt:219`
 
 ```
-anthropic://?apiKey=<key>&baseUrl=<url>&version=<header>&maxTokens=<int>
+anthropic://[<base url>]?apiKey=<key>&version=<header>&maxTokens=<int>&directBrowserAccess=<bool>
 ```
 
 | part | required? | default | meaning |
 |---|---|---|---|
-| authority (`anthropic://<x>`) | no | ignored | legacy model id, ignored |
+| authority (`anthropic://<x>`) | no | default base URL | the base URL when it contains `://`; otherwise a legacy model id, ignored |
 | `apiKey` | one of this / env | env `ANTHROPIC_API_KEY` | API key; `${VAR}` expanded. Throws `IllegalArgumentException` if neither present |
 | `baseUrl` | no | `https://api.anthropic.com` | API root; `${VAR}` expanded; not trimmed of trailing `/` |
 | `version` | no | `2023-06-01` | `anthropic-version` header; `${VAR}` expanded |
@@ -897,15 +898,15 @@ Surprises: no URL-decoding. Registration is guarded by `supports()` (safe to loa
 
 ### `openai://`
 
-Module: `ai-openai`. `ai-openai/src/main/kotlin/com/lightningkite/services/ai/openai/Settings.kt:66`
+Module: `ai-openai`. `ai-openai/src/commonMain/kotlin/com/lightningkite/services/ai/openai/OpenAiLlmAccess.kt:203`
 
 ```
-openai://?apiKey=<key>&baseUrl=<url>&organization=<org>
+openai://[<base url>]?apiKey=<key>&organization=<org>
 ```
 
 | part | required? | default | meaning |
 |---|---|---|---|
-| authority | no | ignored | legacy model id, ignored |
+| authority | no | default base URL | the base URL when it contains `://`; otherwise a legacy model id, ignored |
 | `apiKey` | one of this / env | env `OPENAI_API_KEY` | `${VAR}` expanded (unset var THROWS here). Throws if neither present |
 | `baseUrl` | no | `https://api.openai.com/v1` | any OpenAI-compatible `/chat/completions` server (LM Studio, vLLM, Groq, OpenRouter...); trailing `/` trimmed; `${VAR}` expanded |
 | `organization` | no | none | `OpenAI-Organization` header; `${VAR}` expanded |
@@ -913,13 +914,13 @@ openai://?apiKey=<key>&baseUrl=<url>&organization=<org>
 Examples:
 ```
 openai://?apiKey=sk-xxxx
-openai://?apiKey=lm-studio&baseUrl=http://localhost:1234/v1
+openai://http://localhost:1234/v1?apiKey=lm-studio
 ```
 Surprises: keys and values ARE URL-decoded (`URLDecoder`, so a literal `+` becomes a space; encode as `%2B`). `${VAR}` with unset var throws `IllegalArgumentException("Environment variable $VAR not set")` (differs from other schemes). Not guarded by `supports()` before register.
 
 ### `ollama://`
 
-Module: `ai-ollama`. `ai-ollama/src/main/kotlin/com/lightningkite/services/ai/ollama/Settings.kt:25`
+Module: `ai-ollama`. `ai-ollama/src/main/kotlin/com/lightningkite/services/ai/ollama/OllamaLlmAccess.kt:75`
 
 ```
 ollama://[<model>]?baseUrl=<url>&autoStart=<bool>&autoPull=<bool>
@@ -941,7 +942,7 @@ Surprises: instantiation blocks (`runBlocking`) while starting server / download
 
 ### `bedrock://`
 
-Module: `ai-bedrock` (KMP; JVM profile support). `ai-bedrock/src/commonMain/kotlin/com/lightningkite/services/ai/bedrock/Settings.kt:109` (registered from `BedrockLlmAccess` companion init)
+Module: `ai-bedrock` (KMP; JVM profile support). `ai-bedrock/src/commonMain/kotlin/com/lightningkite/services/ai/bedrock/BedrockLlmAccess.kt:243`
 
 ```
 bedrock://[<accessKeyId>:<secretKey>@ | <profile>@][<ignored-model>]?region=<region>&downloadUrlAttachments=<bool>
@@ -966,29 +967,29 @@ Surprises: credentials are resolved eagerly at instantiation into a non-refreshi
 
 ### `bedrock-sdk://`
 
-Module: `ai-bedrock-aws-sdk` (JVM). `ai-bedrock-aws-sdk/src/main/kotlin/com/lightningkite/services/ai/bedrock/awssdk/AwsSdkCredentials.kt:91`
+Module: `ai-bedrock-aws-sdk` (JVM). `ai-bedrock-aws-sdk/src/main/kotlin/com/lightningkite/services/ai/bedrock/awssdk/AwsSdkCredentials.kt:66`
 
 ```
-bedrock-sdk://<model-id>?region=<region>&profile=<profile>&downloadUrlAttachments=<bool>
+bedrock-sdk://?region=<region>&profile=<profile>&downloadUrlAttachments=<bool>
 ```
 
 | part | required? | default | meaning |
 |---|---|---|---|
-| authority = `<model-id>` | **yes** (non-empty, `require`) | -- | validated but otherwise unused (model chosen per call) |
+| authority | no | ignored | legacy model id, ignored |
 | `region` | no | env `AWS_REGION`, else `us-east-1` | no `${VAR}` expansion here |
 | `profile` | no | AWS SDK `DefaultCredentialsProvider` chain | uses SDK `ProfileCredentialsProvider` (`aws login`, `credential_process`; SSO/role need extra SDK deps) |
 | `downloadUrlAttachments` | no | `false` | as above |
 
 Examples:
 ```
-bedrock-sdk://anthropic.claude-3-5-haiku-20241022-v1:0?region=us-east-1
-bedrock-sdk://any?profile=dev&region=us-west-2
+bedrock-sdk://?region=us-east-1
+bedrock-sdk://?profile=dev&region=us-west-2
 ```
-Surprises: model id is required even though ignored (unlike `bedrock://`). Credentials refresh per request. No credentials ever in URL. Guarded by `supports()`.
+Surprises: credentials refresh per request. No credentials ever in URL. Guarded by `supports()`.
 
 ### `embedded://`
 
-Module: `ai-embedded` (KMP: native/Android/iOS/JS). `ai-embedded/src/commonMain/kotlin/com/lightningkite/services/ai/embedded/Settings.kt:29`
+Module: `ai-embedded` (KMP: native/Android/iOS/JS). `ai-embedded/src/commonMain/kotlin/com/lightningkite/services/ai/embedded/EmbeddedLlmAccess.kt:55`
 
 ```
 embedded://<model-name>?path=<model path or HF id>&threads=<int>&contextSize=<int>
@@ -1016,7 +1017,7 @@ Type: `EmbeddingService.Settings(val url: String)` (`embedding/src/commonMain/..
 
 ### `openai://`
 
-Module: `embedding-openai`. `embedding-openai/src/main/kotlin/com/lightningkite/services/embedding/openai/Settings.kt:33`
+Module: `embedding-openai`. `embedding-openai/src/main/kotlin/com/lightningkite/services/embedding/openai/OpenAiEmbeddingService.kt:68`
 
 ```
 openai://<model-id>?apiKey=<key>&baseUrl=<url>&organization=<org>&dimensions=<n>
@@ -1039,7 +1040,7 @@ Surprises: keys/values URL-decoded (same as LLM `openai`).
 
 ### `ollama://`
 
-Module: `embedding-ollama`. `embedding-ollama/src/main/kotlin/com/lightningkite/services/embedding/ollama/Settings.kt:30`
+Module: `embedding-ollama`. `embedding-ollama/src/main/kotlin/com/lightningkite/services/embedding/ollama/OllamaEmbeddingService.kt:67`
 
 ```
 ollama://<model>?baseUrl=<url>&autoStart=<bool>&autoPull=<bool>
@@ -1057,7 +1058,7 @@ Surprise: model required here even without auto flags (unlike LLM `ollama://`). 
 
 ### `bedrock://`
 
-Module: `embedding-bedrock` (KMP). `embedding-bedrock/src/commonMain/kotlin/com/lightningkite/services/embedding/bedrock/Settings.kt:73`
+Module: `embedding-bedrock` (KMP). `embedding-bedrock/src/commonMain/kotlin/com/lightningkite/services/embedding/bedrock/BedrockEmbeddingService.kt:230`
 
 ```
 bedrock://[<accessKeyId>:<secretKey>@ | <profile>@]<model-id>?region=<region>&dimensions=<n>
@@ -1081,7 +1082,7 @@ Surprise: model id is in the URL here, unlike LLM `bedrock://`. Credentials reso
 
 ### `bedrock-sdk://`
 
-Module: `embedding-bedrock-aws-sdk` (JVM). `embedding-bedrock-aws-sdk/src/main/kotlin/com/lightningkite/services/embedding/bedrock/awssdk/AwsSdkCredentials.kt:70`
+Module: `embedding-bedrock-aws-sdk` (JVM). `embedding-bedrock-aws-sdk/src/main/kotlin/com/lightningkite/services/embedding/bedrock/awssdk/AwsSdkCredentials.kt:49`
 
 ```
 bedrock-sdk://<model-id>?region=<region>&dimensions=<n>&profile=<profile>

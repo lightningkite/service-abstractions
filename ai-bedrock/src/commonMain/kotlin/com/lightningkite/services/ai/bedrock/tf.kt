@@ -51,37 +51,42 @@ internal fun bedrockModelArns(modelId: String, region: String): List<String> =
 /**
  * Configures AWS Bedrock access for LLM inference.
  *
- * Bedrock is a fully managed service — this generates the `bedrock://` connection URL
- * and adds IAM policy statements for `InvokeModel` / `InvokeModelWithResponseStream`.
+ * Bedrock is a fully managed service — this emits the `bedrock://?region=<region>` connection URL
+ * and adds IAM policy statements for `InvokeModel` / `InvokeModelWithResponseStream` on [models].
+ * The URL configures access only; pick the model per call with [com.lightningkite.services.ai.LlmModelId].
  *
  * **Model access must be manually enabled in the AWS Bedrock Console** before deployment;
  * this cannot be automated via Terraform.
  *
- * @param modelId Bedrock model ID (e.g., `"anthropic.claude-sonnet-4-5-20250929-v1:0"`,
- *   `"amazon.nova-pro-v1:0"`, `"us.anthropic.claude-haiku-4-5"` for inference profiles).
+ * @param models Bedrock model IDs the deployment may invoke, used only to scope the IAM policy
+ *   (e.g., `"anthropic.claude-sonnet-4-5-20250929-v1:0"`, `"amazon.nova-pro-v1:0"`,
+ *   `"global.anthropic.claude-haiku-4-5-20251001-v1:0"` for inference profiles).
  * @param region AWS region. Defaults to emitter's applicationRegion.
  *
  * ```kotlin
  * context(emitter) {
  *     need<LlmAccess.Settings>("llm").awsBedrock(
- *         modelId = "anthropic.claude-sonnet-4-5-20250929-v1:0"
+ *         models = listOf("anthropic.claude-sonnet-4-5-20250929-v1:0", "amazon.nova-pro-v1:0")
  *     )
  * }
  * ```
  */
 context(emitter: TerraformEmitterAws)
 public fun TerraformNeed<LlmAccess.Settings>.awsBedrock(
-    modelId: String,
+    models: List<String>,
     region: String = emitter.applicationRegion,
 ): Unit {
     if (!LlmAccess.Settings.supports("bedrock")) {
         throw IllegalArgumentException(
             "The 'bedrock' scheme is not registered on LlmAccess.Settings. " +
-                "Add the ai-bedrock dependency and reference BedrockLlmSettings.ensureRegistered()."
+                "Add the ai-bedrock dependency and reference BedrockLlmAccess.Companion."
         )
     }
+    require(models.isNotEmpty()) {
+        "awsBedrock needs at least one model id to grant InvokeModel on; an empty list would make an IAM statement with no resources."
+    }
 
-    emitter.fulfillSetting(name, JsonPrimitive("bedrock://${modelId}?region=${region}"))
+    emitter.fulfillSetting(name, JsonPrimitive("bedrock://?region=$region"))
     setOf(TerraformProviderImport.aws).forEach { emitter.require(it) }
 
     emitter.policyStatements += AwsPolicyStatement(
@@ -89,6 +94,6 @@ public fun TerraformNeed<LlmAccess.Settings>.awsBedrock(
             "bedrock:InvokeModel",
             "bedrock:InvokeModelWithResponseStream"
         ),
-        resource = bedrockModelArns(modelId, region)
+        resource = models.flatMap { bedrockModelArns(it, region) }
     )
 }

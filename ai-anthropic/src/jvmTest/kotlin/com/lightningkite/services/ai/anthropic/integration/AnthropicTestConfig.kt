@@ -3,7 +3,7 @@ package com.lightningkite.services.ai.anthropic.integration
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.ai.LlmAccess
 import com.lightningkite.services.ai.LlmModelId
-import com.lightningkite.services.ai.anthropic.AnthropicLlmSettings
+import com.lightningkite.services.ai.anthropic.AnthropicLlmAccess
 import java.io.File
 import java.util.Properties
 
@@ -42,10 +42,10 @@ internal object AnthropicTestConfig {
      * key doesn't throw at class-load time — it just leaves every test suite to assume-skip.
      */
     val service: LlmAccess by lazy {
-        AnthropicLlmSettings.ensureRegistered()
+        AnthropicLlmAccess.Companion
         val key = apiKey
             ?: error("AnthropicTestConfig.service accessed without a key; gate on servicePresent first")
-        LlmAccess.Settings("anthropic://${cheapModel.id}?apiKey=$key")(
+        LlmAccess.Settings("anthropic://?apiKey=$key")(
             "anthropic-integration",
             context,
         )
@@ -57,8 +57,8 @@ internal object AnthropicTestConfig {
      * constructed when the test actually runs.
      */
     val invalidCredentialsService: LlmAccess by lazy {
-        AnthropicLlmSettings.ensureRegistered()
-        LlmAccess.Settings("anthropic://${cheapModel.id}?apiKey=sk-ant-invalid-deadbeef")(
+        AnthropicLlmAccess.Companion
+        LlmAccess.Settings("anthropic://?apiKey=sk-ant-invalid-deadbeef")(
             "anthropic-integration-badkey",
             context,
         )

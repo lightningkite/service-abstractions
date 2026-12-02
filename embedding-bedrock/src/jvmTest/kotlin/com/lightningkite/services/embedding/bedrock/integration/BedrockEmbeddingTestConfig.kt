@@ -4,7 +4,6 @@ import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.embedding.EmbeddingModelId
 import com.lightningkite.services.embedding.EmbeddingService
 import com.lightningkite.services.embedding.bedrock.BedrockEmbeddingService
-import com.lightningkite.services.embedding.bedrock.BedrockEmbeddingSettings
 import com.lightningkite.services.embedding.bedrock.AwsCredentials
 import java.io.File
 import java.util.Properties
@@ -18,7 +17,7 @@ import java.util.Properties
 internal object BedrockEmbeddingTestConfig {
 
     init {
-        BedrockEmbeddingSettings.ensureRegistered()
+        BedrockEmbeddingService.Companion
     }
 
     /** Cheapest Bedrock embedding model for test runs. */

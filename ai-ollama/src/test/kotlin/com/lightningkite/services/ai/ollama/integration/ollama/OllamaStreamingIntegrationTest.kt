@@ -3,7 +3,7 @@ package com.lightningkite.services.ai.ollama.integration.ollama
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.ai.LlmAccess
 import com.lightningkite.services.ai.LlmModelId
-import com.lightningkite.services.ai.ollama.OllamaSchemeRegistrar
+import com.lightningkite.services.ai.ollama.OllamaLlmAccess
 import com.lightningkite.services.ai.test.StreamingTests
 
 /**
@@ -22,7 +22,7 @@ import com.lightningkite.services.ai.test.StreamingTests
 class OllamaStreamingIntegrationTest : StreamingTests() {
 
     override val service: LlmAccess by lazy {
-        OllamaSchemeRegistrar.ensureRegistered()
+        OllamaLlmAccess.Companion
         val model = OllamaTestConfig.toolModel ?: OllamaTestConfig.cheapModel
         LlmAccess.Settings(
             "ollama://${model.id}?baseUrl=${OllamaTestConfig.baseUrl}",

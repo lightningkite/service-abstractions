@@ -1,6 +1,9 @@
 package com.lightningkite.services.ai.bedrock.awssdk
 
+import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.ai.LlmAccess
+import com.lightningkite.services.ai.bedrock.BedrockLlmAccess
+import com.lightningkite.services.ai.bedrock.awssdk.BedrockSdkLlm.bedrockSdk
 import kotlinx.coroutines.test.runTest
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.AwsSessionCredentials
@@ -44,15 +47,22 @@ class AwsSdkCredentialsTest {
 
     @Test
     fun builderProducesUrlAndRegistersScheme() {
-        val settings = LlmAccess.Settings.bedrockSdk(
-            modelId = "anthropic.claude-3-5-haiku-20241022-v1:0",
-            region = "us-west-2",
-            profile = "lk",
-        )
-        assertEquals(
-            "bedrock-sdk://anthropic.claude-3-5-haiku-20241022-v1:0?region=us-west-2&profile=lk",
-            settings.url,
-        )
+        val settings = LlmAccess.Settings.bedrockSdk(region = "us-west-2", profile = "lk")
+        assertEquals("bedrock-sdk://?region=us-west-2&profile=lk", settings.url)
         assertTrue(LlmAccess.Settings.supports("bedrock-sdk"), "Building settings must register the scheme")
+    }
+
+    @Test
+    fun urlWithoutModelLoads() {
+        BedrockSdkLlm
+        val access = LlmAccess.Settings("bedrock-sdk://?region=eu-west-1")("test", TestSettingContext())
+        assertEquals("eu-west-1", (access as BedrockLlmAccess).region)
+    }
+
+    @Test
+    fun legacyUrlWithModelStillLoads() {
+        BedrockSdkLlm
+        val access = LlmAccess.Settings("bedrock-sdk://anthropic.claude-3-5-haiku-20241022-v1:0?region=us-west-2")("test", TestSettingContext())
+        assertEquals("us-west-2", (access as BedrockLlmAccess).region)
     }
 }

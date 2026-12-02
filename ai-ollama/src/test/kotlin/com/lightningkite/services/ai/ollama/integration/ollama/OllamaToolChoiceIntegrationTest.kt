@@ -3,7 +3,7 @@ package com.lightningkite.services.ai.ollama.integration.ollama
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.ai.LlmAccess
 import com.lightningkite.services.ai.LlmModelId
-import com.lightningkite.services.ai.ollama.OllamaSchemeRegistrar
+import com.lightningkite.services.ai.ollama.OllamaLlmAccess
 import com.lightningkite.services.ai.test.ToolChoiceTests
 
 /**
@@ -19,7 +19,7 @@ import com.lightningkite.services.ai.test.ToolChoiceTests
 class OllamaToolChoiceIntegrationTest : ToolChoiceTests() {
 
     override val service: LlmAccess by lazy {
-        OllamaSchemeRegistrar.ensureRegistered()
+        OllamaLlmAccess.Companion
         LlmAccess.Settings(
             "ollama://${(OllamaTestConfig.toolModel ?: OllamaTestConfig.cheapModel).id}?baseUrl=${OllamaTestConfig.baseUrl}",
         )("ollama-integration-toolchoice", TestSettingContext())

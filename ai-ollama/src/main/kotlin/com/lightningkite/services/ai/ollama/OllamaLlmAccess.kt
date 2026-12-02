@@ -30,6 +30,7 @@ import io.ktor.utils.io.readLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -41,8 +42,8 @@ import kotlin.time.Duration.Companion.seconds
  * [LlmAccess] implementation talking to a local (or remote) Ollama server via its native
  * `/api/chat` endpoint.
  *
- * Construction parameters map to the `ollama://<model>?...` URL scheme — see
- * [OllamaSchemeRegistrar] for URL parsing.
+ * Construction parameters map to the `ollama://<model>?...` URL scheme — see [Companion]
+ * for URL parsing.
  *
  * @param name Service instance name (for logs / telemetry).
  * @param baseUrl Ollama HTTP base URL, e.g. "http://localhost:11434".
@@ -55,9 +56,59 @@ public class OllamaLlmAccess(
     override val context: SettingContext,
 ) : LlmAccess {
 
+    /**
+     * Registers the `ollama://` scheme on [LlmAccess.Settings].  Code that only has a settings URL
+     * (e.g. from config) must reference `OllamaLlmAccess.Companion` once at startup.
+     *
+     * URL format:
+     * - `ollama://?baseUrl=http://localhost:11434` — access only; no model bound to the URL.
+     * - `ollama://<model>?baseUrl=...&autoStart=true&autoPull=true` — a model id is required
+     *   only when `autoStart` and/or `autoPull` is set, since that model is what gets started
+     *   and/or pulled during settings instantiation. It is otherwise unused: which model to run
+     *   inference against is a [LlmModelId] passed to [LlmAccess.stream] per call.
+     *
+     * Resolving env-var refs: values of the form `${VAR}` are replaced with `System.getenv("VAR")`
+     * if present, otherwise left unchanged.
+     */
     public companion object {
         init {
-            OllamaSchemeRegistrar.ensureRegistered()
+            LlmAccess.Settings.register("ollama") { name, url, context ->
+                val params = parseUrlParams(url)
+                val model = url.substringAfter("://", "").substringBefore("?").trim()
+                val baseUrl = params["baseUrl"]?.let(::resolveEnvVars) ?: "http://localhost:11434"
+                val autoStart = params["autoStart"]?.toBooleanStrictOrNull() ?: false
+                val autoPull = params["autoPull"]?.toBooleanStrictOrNull() ?: false
+
+                if (autoStart || autoPull) {
+                    if (model.isEmpty()) {
+                        throw IllegalArgumentException(
+                            "Ollama URL must include a model id when autoStart/autoPull is set: " +
+                                "ollama://<model>?autoStart=true",
+                        )
+                    }
+                    val manager = OllamaManager(baseUrl)
+                    // ensureReady blocks briefly (server start-up) and potentially for a long time
+                    // (model download). We're in a factory so runBlocking is acceptable, but we
+                    // scope the manager to live only for this bootstrap.
+                    try {
+                        runBlocking {
+                            manager.ensureReady(
+                                model = model,
+                                startServer = autoStart,
+                                pullModel = autoPull,
+                            )
+                        }
+                    } finally {
+                        manager.close()
+                    }
+                }
+
+                OllamaLlmAccess(
+                    name = name,
+                    baseUrl = baseUrl,
+                    context = context,
+                )
+            }
         }
     }
 
@@ -320,5 +371,25 @@ private fun nameHintToBillions(lower: String): Double? {
         "b" -> n
         "m" -> n / 1000.0
         else -> null
+    }
+}
+
+/** Parse `?key=value&key=value` query params from a URL fragment. */
+private fun parseUrlParams(url: String): Map<String, String> {
+    val queryString = url.substringAfter("?", "")
+    if (queryString.isEmpty()) return emptyMap()
+    return queryString.split("&")
+        .mapNotNull { param ->
+            val parts = param.split("=", limit = 2)
+            if (parts.size == 2) parts[0] to parts[1] else null
+        }
+        .toMap()
+}
+
+/** Expand `${VAR}` references against [System.getenv]. */
+private fun resolveEnvVars(value: String): String {
+    val pattern = Regex("""\$\{([^}]+)\}""")
+    return pattern.replace(value) { match ->
+        System.getenv(match.groupValues[1]) ?: match.value
     }
 }
