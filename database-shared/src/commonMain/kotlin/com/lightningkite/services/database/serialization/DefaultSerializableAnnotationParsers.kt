@@ -26,7 +26,9 @@ import com.lightningkite.services.data.Multiline
 import com.lightningkite.services.data.MultipleReferences
 import com.lightningkite.services.data.NaturalSort
 import com.lightningkite.services.data.References
+import com.lightningkite.services.data.Reverse
 import com.lightningkite.services.data.Sentence
+import com.lightningkite.services.data.Status
 import com.lightningkite.services.data.TextIndex
 import com.lightningkite.services.data.UiWidget
 
@@ -42,6 +44,7 @@ import com.lightningkite.services.data.UiWidget
  * Touched (via a private property) from [SerializableAnnotation]'s companion to ensure registration
  * happens before the first lookup.
  */
+@Suppress("DEPRECATION") // reverseName is still parsed for models that haven't moved to @Reverse
 internal object DefaultSerializableAnnotationParsers {
     init {
         SerializableAnnotation.parser<NaturalSort>("com.lightningkite.services.data.NaturalSort") { SerializableAnnotation("com.lightningkite.services.data.NaturalSort", values = mapOf("fields" to SerializableAnnotationValue(it.fields))) }
@@ -65,6 +68,8 @@ internal object DefaultSerializableAnnotationParsers {
         SerializableAnnotation.parser<Description>("com.lightningkite.services.data.Description") { SerializableAnnotation("com.lightningkite.services.data.Description", values = mapOf("text" to SerializableAnnotationValue(it.text))) }
         SerializableAnnotation.parser<References>("com.lightningkite.services.data.References") { SerializableAnnotation("com.lightningkite.services.data.References", values = mapOf("references" to SerializableAnnotationValue(it.references), "reverseName" to SerializableAnnotationValue(it.reverseName))) }
         SerializableAnnotation.parser<MultipleReferences>("com.lightningkite.services.data.MultipleReferences") { SerializableAnnotation("com.lightningkite.services.data.MultipleReferences", values = mapOf("references" to SerializableAnnotationValue(it.references), "reverseName" to SerializableAnnotationValue(it.reverseName))) }
+        SerializableAnnotation.parser<Reverse>("com.lightningkite.services.data.Reverse") { SerializableAnnotation("com.lightningkite.services.data.Reverse", values = mapOf("name" to SerializableAnnotationValue(it.name))) }
+        SerializableAnnotation.parser<Status>("com.lightningkite.services.data.Status") { SerializableAnnotation("com.lightningkite.services.data.Status", values = mapOf()) }
         SerializableAnnotation.parser<DoesNotNeedLabel>("com.lightningkite.services.data.DoesNotNeedLabel") { SerializableAnnotation("com.lightningkite.services.data.DoesNotNeedLabel", values = mapOf()) }
         SerializableAnnotation.parser<Group>("com.lightningkite.services.data.Group") { SerializableAnnotation("com.lightningkite.services.data.Group", values = mapOf("name" to SerializableAnnotationValue(it.name))) }
         SerializableAnnotation.parser<Sentence>("com.lightningkite.services.data.Sentence") { SerializableAnnotation("com.lightningkite.services.data.Sentence", values = mapOf("text" to SerializableAnnotationValue(it.text))) }
