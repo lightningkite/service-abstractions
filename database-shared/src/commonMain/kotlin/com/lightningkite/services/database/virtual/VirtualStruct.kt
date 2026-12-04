@@ -170,7 +170,7 @@ public data class VirtualStruct(
                     element(
                         elementName = field.name,
                         descriptor = serializers[field.index].descriptor,
-                        annotations = listOf(),
+                        annotations = field.annotations.mapNotNull { it.toValidationAnnotationOrNull() },
                         isOptional = field.optional
                     )
             }

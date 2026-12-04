@@ -79,3 +79,22 @@ internal object DefaultSerializableAnnotationParsers {
         SerializableAnnotation.parser<TextIndex>("com.lightningkite.services.data.TextIndex") { SerializableAnnotation("com.lightningkite.services.data.TextIndex", values = mapOf("fields" to SerializableAnnotationValue(it.fields))) }
     }
 }
+
+/**
+ * The annotation this was parsed from, for the annotations [AnnotationValidators.Standard] checks, so that a
+ * [VirtualStruct] is validated as its compiled class is.  Null for other annotations and for values of the wrong type.
+ */
+internal fun SerializableAnnotation.toValidationAnnotationOrNull(): Annotation? {
+    fun int(name: String) = (values[name] as? SerializableAnnotationValue.IntValue)?.value
+    fun long(name: String) = (values[name] as? SerializableAnnotationValue.LongValue)?.value
+    fun double(name: String) = (values[name] as? SerializableAnnotationValue.DoubleValue)?.value
+    fun string(name: String) = (values[name] as? SerializableAnnotationValue.StringValue)?.value
+    return when (fqn) {
+        "com.lightningkite.services.data.MaxLength" -> MaxLength(int("size") ?: return null, int("average") ?: -1)
+        "com.lightningkite.services.data.MaxSize" -> MaxSize(int("size") ?: return null, int("average") ?: -1)
+        "com.lightningkite.services.data.IntegerRange" -> IntegerRange(long("min") ?: return null, long("max") ?: return null)
+        "com.lightningkite.services.data.FloatRange" -> FloatRange(double("min") ?: return null, double("max") ?: return null)
+        "com.lightningkite.services.data.ExpectedPattern" -> ExpectedPattern(string("pattern") ?: return null)
+        else -> null
+    }
+}
