@@ -233,6 +233,8 @@ public class SerializationRegistry(public val module: SerializersModule) {
             RelativeTemperature.serializer(),
             DataSize.serializer(),
             Cents.serializer(),
+            com.lightningkite.services.data.LocalDateRange.serializer(),  // kotlinx.datetime has one too
+            ClosedLocalDateRange.serializer(),
         ).forEach {
             register(it)
             register(it, it.descriptor.serialName.replace("com.lightningkite.services.data", "com.lightningkite"))
