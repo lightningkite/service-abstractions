@@ -94,6 +94,8 @@ public sealed class Modification<T> {
 
     @Serializable(ModificationChainSerializer::class)
     public data class Chain<T>(val modifications: List<Modification<T>>) : Modification<T>() {
+        public constructor(vararg modifications: Modification<T>) : this(modifications.toList())
+
         override val isNothing: Boolean
             get() = modifications.all { it.isNothing }
 
@@ -225,6 +227,17 @@ public sealed class Modification<T> {
             else
                 "${key.name}$modification"
         }
+    }
+}
+
+public fun <T> Modification(vararg modifications: Modification<T>): Modification<T> = Modification.Chain(*modifications)
+
+public fun <T> Modification.Companion.chainNotNull(vararg modifications: Modification<T>?): Modification<T> {
+    val list = modifications.filterNotNull()
+    return when (list.size) {
+        0 -> Modification.Nothing()
+        1 -> list[0]
+        else -> Modification.Chain(list)
     }
 }
 

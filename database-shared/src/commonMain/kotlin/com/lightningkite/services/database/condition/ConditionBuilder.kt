@@ -1,4 +1,5 @@
 @file:Suppress("PackageDirectoryMismatch")
+@file:MustUseReturnValues
 package com.lightningkite.services.database
 
 import com.lightningkite.services.database.optics.*
@@ -12,6 +13,7 @@ import kotlinx.serialization.serializer
 import kotlin.js.JsName
 import kotlin.jvm.JvmName
 
+@Deprecated("Build the condition directly from an optic, e.g. `User.path.age gt 18`; combine with Condition.And/Or.")
 public inline fun <reified T> Condition(setup: (Lens<T, T>) -> Condition<T>): Condition<T> =
     setup(IdentityLens(serializerOrContextual()))
 
@@ -75,12 +77,12 @@ public fun <K> Optic<K, String>.contains(value: String, ignoreCase: Boolean): Co
 @JsName("xOpticCollectionAll")
 @JvmName("collectionAll")
 public inline infix fun <K, C: Collection<T>, reified T> Optic<K, C>.all(condition: (Lens<T, T>) -> Condition<T>): Condition<K> =
-    mapCondition(Condition.CollectionAllElements(Condition(condition)))
+    mapCondition(Condition.CollectionAllElements(condition(IdentityLens(serializerOrContextual<T>()))))
 
 @JsName("xOpticCollectionAny")
 @JvmName("collectionAny")
 public inline infix fun <K, C: Collection<T>, reified T> Optic<K, C>.any(condition: (Lens<T, T>) -> Condition<T>): Condition<K> =
-    mapCondition(Condition.CollectionAnyElements(Condition(condition)))
+    mapCondition(Condition.CollectionAnyElements(condition(IdentityLens(serializerOrContextual<T>()))))
 
 public inline fun <K, T> Optic<K, T>.mapCondition(make: (Lens<T, T>) -> Condition<T>): Condition<K> =
     mapCondition(make(IdentityLens(serializer)))

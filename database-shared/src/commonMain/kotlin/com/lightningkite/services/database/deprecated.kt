@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package com.lightningkite.services.database
 
 import com.lightningkite.services.database.optics.*

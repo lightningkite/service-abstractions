@@ -40,6 +40,8 @@ abstract class SealedLensTests {
         assertEquals(modification(item), collection.get(item._id))
     }
 
+
+
     // region conditions
 
     @Test
@@ -248,7 +250,7 @@ abstract class SealedLensTests {
         modificationTest(
             SealedLensTestModel(notificationNullable = Notification.Push("promo", 1)),
             "test_shared_notNull_assign",
-            Modification { it.notificationNullable.notNull.title assign "changed" }
+            SealedLensTestModel.notificationNullable.notNull.title assign "changed"
         )
     }
 
