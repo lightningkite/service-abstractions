@@ -176,9 +176,9 @@ class SqliteDatabaseTest {
             assertEquals(change.new, table.find(Condition.Always).toList().single())
         }
         check(Note.tags append listOf("w"))
-        check(Note.tags.removeWhere(Lens<String>() eq "y"))
+        check(Note.tags.removeWhere(Condition.Equal("y")))
         check(Note.labels append setOf("q", "r"))
-        check(Note.labels.removeWhere(Lens<String>() eq "p"))
+        check(Note.labels.removeWhere(Condition.Equal("p")))
         check(Note.places.updateEach(Place.visits incrementBy 10))
         // A collection inside a list element is stored as JSON, so changing it is done in Kotlin.
         check(Note.places.updateWhere(Place.name eq "home", Place.aliases append listOf("hq")), inSql = false)

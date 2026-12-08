@@ -414,7 +414,7 @@ abstract class SealedPathTests {
             "test_list_forEachIf_asType",
             SealedPathTestModel.shapes.updateWhere(
                 Shape.path isType Shape.Circle.serializer(),
-                Shape.path.asCircle.radius incrementBy 1,
+                Shape.asCircle.radius incrementBy 1,
             )
         )
     }
@@ -476,8 +476,8 @@ abstract class SealedPathTests {
             "test_list_forEach_asType",
             SealedPathTestModel.shapes.updateEach(
                 modificationOf(
-                    Shape.path.asCircle.radius incrementBy 1,
-                    Shape.path.asSquare.label assign "changed",
+                    Shape.asCircle.radius incrementBy 1,
+                    Shape.asSquare.label assign "changed",
                 )
             )
         )
@@ -490,7 +490,7 @@ abstract class SealedPathTests {
             "test_list_forEachIf_asType_partlySelected",
             SealedPathTestModel.shapes.updateWhere(
                 Shape.path neq Shape.Circle(1),
-                Shape.path.asSquare.side incrementBy 1,
+                Shape.asSquare.side incrementBy 1,
             )
         )
     }
@@ -541,7 +541,7 @@ abstract class SealedPathTests {
             "test_sealedClass_list_forEachIf_asType",
             SealedPathTestModel.payments.updateWhere(
                 Payment.path isType Payment.Card.serializer(),
-                Payment.path.asCard.amount incrementBy 1,
+                Payment.asCard.amount incrementBy 1,
             )
         )
     }

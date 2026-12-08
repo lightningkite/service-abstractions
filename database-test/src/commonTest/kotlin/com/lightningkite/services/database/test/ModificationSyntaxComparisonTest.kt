@@ -70,7 +70,7 @@ class ModificationSyntaxComparisonTest {
     @Test
     fun updateEachPrimitive() {
         val old = Modification<LargeTestModel> { it.list.forEach { it += 1 } }
-        val new = LargeTestModel.list.updateEach(Lens<Int>() incrementBy 1)
+        val new = LargeTestModel.list.elements incrementBy 1
         assertEquals(old, new)
     }
 
@@ -111,7 +111,7 @@ class ModificationSyntaxComparisonTest {
         val new = modificationOf(
             LargeTestModel.boolean assign true,
             LargeTestModel.embeddedNullable.notNull.value2 coerceAtMost 10,
-            LargeTestModel.list.updateEach(Modification.Multiply(2)),
+            LargeTestModel.list.elements multiplyBy 2,
             LargeTestModel.listEmbedded.removeWhere(ClassUsedForEmbedding.value1 eq ""),
             LargeTestModel.setEmbedded.updateEach(ClassUsedForEmbedding.value1 assign "seen"),
             LargeTestModel.listEmbedded.updateWhere(

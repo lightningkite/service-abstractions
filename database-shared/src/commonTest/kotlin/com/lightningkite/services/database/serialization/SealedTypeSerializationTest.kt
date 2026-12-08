@@ -21,7 +21,7 @@ class SealedTypeSerializationTest {
 
     @Test
     fun modificationRoundTrips() {
-        val modification = Lens<Polymorphic>().asBar.id incrementBy 1
+        val modification = Polymorphic.asBar.id incrementBy 1
         val encoded = Json.encodeToString(modificationSerializer, modification)
         assertEquals(modification, Json.decodeFromString(modificationSerializer, encoded))
     }
@@ -33,15 +33,15 @@ class SealedTypeSerializationTest {
             Json.decodeFromString(conditionSerializer, """{"Foo":{"name":{"Equal":"a"}}}""")
         )
         assertEquals(
-            Lens<Polymorphic>().asBar.id incrementBy 1,
+            Polymorphic.asBar.id incrementBy 1,
             Json.decodeFromString(modificationSerializer, """{"Bar":{"id":{"Increment":1}}}""")
         )
     }
 
     @Test
     fun pathsRoundTrip() {
-        val variant = Polymorphic.path.asFoo
-        val field = Polymorphic.path.asFoo.name
+        val variant = Polymorphic.asFoo
+        val field = Polymorphic.asFoo.name
         assertEquals("<Foo>", pathSerializer.asString(variant))
         assertEquals("<Foo>.name", pathSerializer.asString(field))
         assertEquals(variant, pathSerializer.fromString("<Foo>"))

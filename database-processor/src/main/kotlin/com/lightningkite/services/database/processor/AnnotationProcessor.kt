@@ -52,7 +52,7 @@ class TableGenerator(
     val codeGenerator: CodeGenerator,
     val logger: KSPLogger,
     singleTarget: Boolean,
-) : CommonSymbolProcessor2(codeGenerator, "lightningdb", 24, singleTarget) {
+) : CommonSymbolProcessor2(codeGenerator, "lightningdb", 25, singleTarget) {
     fun KSClassDeclaration.needsDcp(): Boolean =
         annotation("Queryable") != null || annotation("GenerateDataClassPaths") != null
 
@@ -215,6 +215,7 @@ class TableGenerator(
                         if (variant.typeParameters.isNotEmpty()) {
                             appendLine("// Skipped $classReference.$propName: generic sealed variants are not supported")
                         } else {
+                            appendLine("public val $classReference.Companion.$propName: Optic<$classReference, $variantReference> get() = IdentityLens($classReference.serializer()).asType($variantReference.serializer())")
                             appendLine("@get:JvmName(\"path${simpleName}_$propName\") public val <ROOT> Optic<ROOT, $classReference>.$propName: Optic<ROOT, $variantReference> get() = this.asType($variantReference.serializer())")
                         }
                     }

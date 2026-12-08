@@ -117,7 +117,7 @@ class FieldGenerationTest {
         assertFalse(isFooNamedA(Polymorphic.Foo("b")))
         assertFalse(isFooNamedA(Polymorphic.Bar(1)))
 
-        val bumpBar = Lens<Polymorphic>().asBar.id incrementBy 1
+        val bumpBar = Polymorphic.asBar.id incrementBy 1
         assertEquals(Polymorphic.Bar(2), bumpBar(Polymorphic.Bar(1)))
         assertEquals(Polymorphic.Foo("a"), bumpBar(Polymorphic.Foo("a")))
     }
@@ -131,10 +131,10 @@ class FieldGenerationTest {
 
     @Test
     fun sealedVariantSetOnlyReplacesMatchingVariant() {
-        val asFoo = Polymorphic.path.asFoo
+        val asFoo = Polymorphic.asFoo
         assertEquals(Polymorphic.Foo("b"), asFoo.set(Polymorphic.Foo("a"), Polymorphic.Foo("b")))
         assertEquals(Polymorphic.Bar(1), asFoo.set(Polymorphic.Bar(1), Polymorphic.Foo("b")))
-        assertEquals(Polymorphic.Bar(1), Polymorphic.path.asFoo.name.set(Polymorphic.Bar(1), "b"))
+        assertEquals(Polymorphic.Bar(1), Polymorphic.asFoo.name.set(Polymorphic.Bar(1), "b"))
     }
 
     @Test
@@ -145,7 +145,7 @@ class FieldGenerationTest {
         assertFalse(isFooNamedA(PolymorphicClassTopLevel(1)))
         assertFalse(isFooNamedA(PolymorphicClass.Empty))
 
-        val bumpTopLevel = Lens<PolymorphicClass>().asPolymorphicClassTopLevel.id incrementBy 1
+        val bumpTopLevel = PolymorphicClass.asPolymorphicClassTopLevel.id incrementBy 1
         assertEquals(PolymorphicClassTopLevel(2), bumpTopLevel(PolymorphicClassTopLevel(1)))
         assertEquals(PolymorphicClass.Foo("a"), bumpTopLevel(PolymorphicClass.Foo("a")))
     }
@@ -165,7 +165,7 @@ class FieldGenerationTest {
 
     @Test
     fun sealedClassVariantSetOnlyReplacesMatchingVariant() {
-        val asTopLevel = Lens<PolymorphicClass>().asPolymorphicClassTopLevel
+        val asTopLevel = PolymorphicClass.asPolymorphicClassTopLevel
         assertEquals(PolymorphicClassTopLevel(5), asTopLevel.set(PolymorphicClassTopLevel(1), PolymorphicClassTopLevel(5)))
         assertEquals(PolymorphicClass.Empty, asTopLevel.set(PolymorphicClass.Empty, PolymorphicClassTopLevel(5)))
         assertEquals(PolymorphicClass.Foo("a"), asTopLevel.id.set(PolymorphicClass.Foo("a"), 5))
@@ -174,8 +174,8 @@ class FieldGenerationTest {
     @Test
     fun sealedClassVariantPathStrings() {
         val serializer = AnyOpticSerializer(PolymorphicClass.serializer())
-        val nested = PolymorphicClass.path.asFoo.name
-        val topLevel = PolymorphicClass.path.asPolymorphicClassTopLevel.id
+        val nested = PolymorphicClass.asFoo.name
+        val topLevel = PolymorphicClass.asPolymorphicClassTopLevel.id
         assertEquals("<Foo>.name", serializer.asString(nested))
         // Not nested under the sealed class's serial name, so there is no short name to use.
         assertEquals("<${PolymorphicClassTopLevel.serializer().descriptor.serialName}>.id", serializer.asString(topLevel))

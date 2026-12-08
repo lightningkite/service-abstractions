@@ -49,7 +49,7 @@ class ConditionalModificationTest {
         val before = raw(name).find(Filters.empty()).first()
 
         collection.updateOneById(item._id, SealedPathTestModel.shape.asCircle.radius incrementBy 1)
-        collection.updateOneById(item._id, SealedPathTestModel.shapes.updateEach(Lens<Shape>().asCircle.radius incrementBy 1))
+        collection.updateOneById(item._id, SealedPathTestModel.shapes.updateEach(Shape.asCircle.radius incrementBy 1))
 
         assertEquals(before, raw(name).find(Filters.empty()).first())
     }
@@ -62,7 +62,7 @@ class ConditionalModificationTest {
         collection.insertOne(item)
         val modification = modificationOf(
             LargeTestModel.intNullable.notNull incrementBy 1,
-            LargeTestModel.list.removeWhere(Lens<Int>() gt 3),
+            LargeTestModel.list.removeWhere(Condition.GreaterThan(3)),
         )
         collection.updateOneById(item._id, modification)
         assertEquals(modification(item), collection.get(item._id))

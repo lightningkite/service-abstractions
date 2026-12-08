@@ -116,22 +116,22 @@ class SerializationLoopTest {
 
         // --- List Modifications ---
         "ListAppend (also: AppendList)" to (LargeTestModel.list append listOf(1, 2, 3)),
-        "ListRemove (also: Remove)" to LargeTestModel.list.removeWhere(Lens<Int>() gt 10),
+        "ListRemove (also: Remove)" to LargeTestModel.list.removeWhere(Condition.GreaterThan(10)),
         "ListRemoveInstances (also: RemoveInstances)" to (LargeTestModel.list remove listOf(1, 2, 3)),
-        "ListPerElement (also: PerElement)" to LargeTestModel.list.updateEach(Lens<Int>() incrementBy 1),
+        "ListPerElement (also: PerElement)" to LargeTestModel.list.updateEach(Modification.Increment(1)),
         "ListPerElement with condition" to LargeTestModel.list.updateWhere(
-            Lens<Int>() gt 5,
-            Lens<Int>() incrementBy 10
+            Condition.GreaterThan(5),
+            Modification.Increment(10)
         ),
 
         // --- Set Modifications ---
         "SetAppend (also: AppendSet)" to (LargeTestModel.set append setOf(1, 2, 3)),
-        "SetRemove" to LargeTestModel.set.removeWhere(Lens<Int>() gt 10),
+        "SetRemove" to LargeTestModel.set.removeWhere(Condition.GreaterThan(10)),
         "SetRemoveInstances" to (LargeTestModel.set remove setOf(1, 2, 3)),
-        "SetPerElement" to LargeTestModel.set.updateEach(Lens<Int>() incrementBy 1),
+        "SetPerElement" to LargeTestModel.set.updateEach(Modification.Increment(1)),
         "SetPerElement with condition" to LargeTestModel.set.updateWhere(
-            Lens<Int>() gt 5,
-            Lens<Int>() incrementBy 10
+            Condition.GreaterThan(5),
+            Modification.Increment(10)
         ),
 
         // --- Nested Field Modification ---

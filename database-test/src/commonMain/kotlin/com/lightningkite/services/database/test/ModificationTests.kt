@@ -1018,7 +1018,7 @@ abstract class ModificationTests() {
         val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("LargeTestModel_test_List_pull"))
         val item = LargeTestModel(list = listOf(1, 2, 3))
         collection.insertOne(item)
-        val modification = LargeTestModel.list.removeWhere(Lens<Int>() gt 1)
+        val modification = LargeTestModel.list.removeWhere(Condition.GreaterThan(1))
         collection.updateOneById(item._id, modification)
         val result = collection.get(item._id)!!
         assertEquals(listOf(1), result.list)
@@ -1055,7 +1055,7 @@ abstract class ModificationTests() {
         val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("LargeTestModel_test_List_matching"))
         val item = LargeTestModel(list = listOf(1, 2, 3))
         collection.insertOne(item)
-        val modification = LargeTestModel.list.updateWhere(Lens<Int>() gt 2, Lens<Int>() multiplyBy 2)
+        val modification = LargeTestModel.list.updateWhere(Condition.GreaterThan(2), Modification.Multiply(2))
         collection.updateOneById(item._id, modification)
         val result = collection.get(item._id)!!
         assertEquals(listOf(1, 2, 6), result.list)
@@ -1079,7 +1079,7 @@ abstract class ModificationTests() {
         val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("LargeTestModel_test_Set_pull"))
         val item = LargeTestModel(set = setOf(1, 2, 3))
         collection.insertOne(item)
-        val modification = LargeTestModel.set.removeWhere(Lens<Int>() gt 1)
+        val modification = LargeTestModel.set.removeWhere(Condition.GreaterThan(1))
         collection.updateOneById(item._id, modification)
         val result = collection.get(item._id)!!
         assertEquals(setOf(1), result.set)
@@ -1116,7 +1116,7 @@ abstract class ModificationTests() {
         val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("LargeTestModel_test_Set_matching"))
         val item = LargeTestModel(set = setOf(1, 2, 3))
         collection.insertOne(item)
-        val modification = LargeTestModel.set.updateWhere(Lens<Int>() gt 2, Lens<Int>() multiplyBy 2)
+        val modification = LargeTestModel.set.updateWhere(Condition.GreaterThan(2), Modification.Multiply(2))
         collection.updateOneById(item._id, modification)
         val result = collection.get(item._id)!!
         assertEquals(setOf(1, 2, 6), result.set)
@@ -1268,7 +1268,7 @@ abstract class ModificationTests() {
         notNullTest(
             "test_notNull_forEach",
             listOf(LargeTestModel(listNullable = null), LargeTestModel(listNullable = listOf(1, 2))),
-            LargeTestModel.listNullable.notNull.updateEach(Lens<Int>() incrementBy 1)
+            LargeTestModel.listNullable.notNull.updateEach(Modification.Increment(1))
         )
     }
 
