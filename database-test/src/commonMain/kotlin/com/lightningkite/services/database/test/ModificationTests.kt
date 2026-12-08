@@ -1302,19 +1302,6 @@ abstract class ModificationTests() {
         )
         collection.insertOne(item)
 
-        val model = NullableInListTestModel
-        val embed = EmbeddedNullable
-        val mod = Modification(
-            model.items.forEach(embed.embed1.notNull.value2 incrementBy 2),
-            model.items.forEachIf(
-                embed.name eq "a",
-                Modification(
-                    embed.name assign "changed",
-                    embed.embed1.notNull.value1 assign "changed"
-                )
-            )
-        )
-
         val modification = Modification<NullableInListTestModel> {
             it.items.forEach { it.embed1.notNull.value2 += 1 }
             it.items.forEachIf(

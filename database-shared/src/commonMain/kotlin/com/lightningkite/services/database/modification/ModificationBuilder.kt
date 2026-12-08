@@ -19,24 +19,21 @@ public infix fun <K, T : Comparable<T>> Optic<K, T>.coerceAtLeast(value: T): Mod
 public infix fun <K, T : Number> Optic<K, T>.incrementBy(by: T): Modification<K> =
     mapModification(Modification.Increment(by))
 
-public operator fun <K, T : Number> Optic<K, T>.plus(by: T): Modification<K> =
-    mapModification(Modification.Increment(by))
-
-public infix fun <K, T : Number> Optic<K, T>.multiply(by: T): Modification<K> =
+public infix fun <K, T : Number> Optic<K, T>.multiplyBy(by: T): Modification<K> =
     mapModification(Modification.Multiply(by))
 
-public infix fun <K, T> Optic<K, List<T>>.add(items: List<T>): Modification<K> =
+public infix fun <K, T> Optic<K, List<T>>.append(items: List<T>): Modification<K> =
     mapModification(Modification.ListAppend(items))
 
-public infix fun <K, T> Optic<K, Set<T>>.add(items: Set<T>): Modification<K> =
+public infix fun <K, T> Optic<K, Set<T>>.append(items: Set<T>): Modification<K> =
     mapModification(Modification.SetAppend(items))
 
-@JvmName("addList")
-public infix fun <K, T> Optic<K, List<T>>.add(item: T): Modification<K> =
+@JvmName("appendList")
+public infix fun <K, T> Optic<K, List<T>>.append(item: T): Modification<K> =
     mapModification(Modification.ListAppend(listOf(item)))
 
-@JvmName("addSet")
-public infix fun <K, T> Optic<K, Set<T>>.add(item: T): Modification<K> =
+@JvmName("appendSet")
+public infix fun <K, T> Optic<K, Set<T>>.append(item: T): Modification<K> =
     mapModification(Modification.SetAppend(setOf(item)))
 
 public infix fun <K, T> Optic<K, List<T>>.remove(items: List<T>): Modification<K> =
@@ -53,67 +50,44 @@ public infix fun <K, T> Optic<K, List<T>>.remove(item: T): Modification<K> =
 public infix fun <K, T> Optic<K, Set<T>>.remove(item: T): Modification<K> =
     mapModification(Modification.SetRemoveInstances(setOf(item)))
 
-public infix fun <K, T> Optic<K, List<T>>.addAll(items: List<T>): Modification<K> =
-    mapModification(Modification.ListAppend(items))
+@JvmName("removeWhereList")
+public infix fun <K, T> Optic<K, List<T>>.removeWhere(condition: Condition<T>): Modification<K> =
+    mapModification(Modification.ListRemove(condition))
 
-public infix fun <K, T> Optic<K, Set<T>>.addAll(items: Set<T>): Modification<K> =
-    mapModification(Modification.SetAppend(items))
+@JvmName("removeWhereSet")
+public infix fun <K, T> Optic<K, Set<T>>.removeWhere(condition: Condition<T>): Modification<K> =
+    mapModification(Modification.SetRemove(condition))
 
-@JvmName("removeAllList")
-public inline infix fun <K, reified T> Optic<K, List<T>>.removeAll(condition: (Lens<T, T>) -> Condition<T>): Modification<K> =
-    mapModification(Modification.ListRemove(condition(IdentityLens(serializerOrContextual<T>()))))
-
-@JvmName("removeAllSet")
-public inline infix fun <K, reified T> Optic<K, Set<T>>.removeAll(condition: (Lens<T, T>) -> Condition<T>): Modification<K> =
-    mapModification(Modification.SetRemove(condition(IdentityLens(serializerOrContextual<T>()))))
-
-public infix fun <K, T> Optic<K, List<T>>.removeAll(items: List<T>): Modification<K> =
-    mapModification(Modification.ListRemoveInstances(items))
-
-public infix fun <K, T> Optic<K, Set<T>>.removeAll(items: Set<T>): Modification<K> =
-    mapModification(Modification.SetRemoveInstances(items))
-
-@JvmName("forEachList")
-public infix fun <K, T> Optic<K, List<T>>.forEach(modification: Modification<T>): Modification<K> =
+@JvmName("updateEachList")
+public infix fun <K, T> Optic<K, List<T>>.updateEach(modification: Modification<T>): Modification<K> =
     mapModification(Modification.ListPerElement(Condition.Always, modification))
 
-@JvmName("forEachSet")
-public infix fun <K, T> Optic<K, Set<T>>.forEach(modification: Modification<T>): Modification<K> =
+@JvmName("updateEachSet")
+public infix fun <K, T> Optic<K, Set<T>>.updateEach(modification: Modification<T>): Modification<K> =
     mapModification(Modification.SetPerElement(Condition.Always, modification))
 
-@JvmName("forEachIfList")
-public fun <K, T> Optic<K, List<T>>.forEachIf(
+@JvmName("updateWhereList")
+public fun <K, T> Optic<K, List<T>>.updateWhere(
     condition: Condition<T>,
     modification: Modification<T>,
 ): Modification<K> =
     mapModification(Modification.ListPerElement(condition, modification))
 
-@JvmName("forEachIfSet")
-public fun <K, T> Optic<K, Set<T>>.forEachIf(
+@JvmName("updateWhereSet")
+public fun <K, T> Optic<K, Set<T>>.updateWhere(
     condition: Condition<T>,
     modification: Modification<T>,
 ): Modification<K> =
     mapModification(Modification.SetPerElement(condition, modification))
 
-public infix fun <T> Modification<T>.then(next: Modification<T>): Modification<T> {
-    val thisIsChain = this is Modification.Chain<T>
-    val nextIsChain = next is Modification.Chain<T>
-    return when {
-        thisIsChain && nextIsChain -> Modification.Chain(this.modifications + next.modifications)
-        thisIsChain -> Modification.Chain(this.modifications + next)
-        nextIsChain -> Modification.Chain(listOf(this) + next.modifications)
-        else -> Modification.Chain(this, next)
-    }
-}
-
-@Deprecated("Build the modification directly from an optic, e.g. `User.path.age assign 25`; combine with Modification(...).")
+@Deprecated("Build the modification directly from an optic, e.g. `User.path.age assign 25`; combine with modificationOf(...).")
 public inline fun <reified T> Modification(setup: ModificationBuilder<T>.(Lens<T, T>) -> Unit): Modification<T> {
     return ModificationBuilder<T>().apply {
         setup(this, Lens())
     }.build()
 }
 
-@Deprecated("Build the modification directly from an optic, e.g. `User.path.age assign 25`; combine with Modification(...).")
+@Deprecated("Build the modification directly from an optic, e.g. `User.path.age assign 25`; combine with modificationOf(...).")
 public inline fun <T> Modification(
     path: Optic<T, T>,
     setup: ModificationBuilder<T>.(Optic<T, T>) -> Unit,

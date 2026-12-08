@@ -230,9 +230,9 @@ public sealed class Modification<T> {
     }
 }
 
-public fun <T> Modification(vararg modifications: Modification<T>): Modification<T> = Modification.Chain(*modifications)
+public fun <T> modificationOf(vararg modifications: Modification<T>): Modification<T> = Modification.Chain(*modifications)
 
-public fun <T> Modification.Companion.chainNotNull(vararg modifications: Modification<T>?): Modification<T> {
+public fun <T> modificationOfNotNull(vararg modifications: Modification<T>?): Modification<T> {
     val list = modifications.filterNotNull()
     return when (list.size) {
         0 -> Modification.Nothing()
