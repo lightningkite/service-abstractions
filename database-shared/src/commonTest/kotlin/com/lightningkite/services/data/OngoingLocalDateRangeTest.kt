@@ -8,7 +8,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class LocalDateRangeTest {
+class OngoingLocalDateRangeTest {
     private val jan1 = LocalDate(2026, 1, 1)
     private val jan10 = LocalDate(2026, 1, 10)
     private val jan11 = LocalDate(2026, 1, 11)
@@ -16,16 +16,16 @@ class LocalDateRangeTest {
 
     @Test
     fun endBeforeStartIsRejected() {
-        assertFailsWith<IllegalArgumentException> { LocalDateRange(jan10, jan1) }
+        assertFailsWith<IllegalArgumentException> { OngoingLocalDateRange(jan10, jan1) }
         assertFailsWith<IllegalArgumentException> { ClosedLocalDateRange(jan10, jan1) }
-        LocalDateRange(jan10, jan10)
-        LocalDateRange(jan10, null)
+        OngoingLocalDateRange(jan10, jan10)
+        OngoingLocalDateRange(jan10, null)
         ClosedLocalDateRange(jan10, jan10)
     }
 
     @Test
     fun containsIncludesBothBounds() {
-        val range = LocalDateRange(jan1, jan10)
+        val range = OngoingLocalDateRange(jan1, jan10)
         assertTrue(jan1 in range)
         assertTrue(jan10 in range)
         assertFalse(jan11 in range)
@@ -39,7 +39,7 @@ class LocalDateRangeTest {
 
     @Test
     fun openEndContainsEverythingAfterStart() {
-        val open = LocalDateRange(jan10)
+        val open = OngoingLocalDateRange(jan10)
         assertTrue(jan10 in open)
         assertTrue(LocalDate(2099, 1, 1) in open)
         assertFalse(jan1 in open)
@@ -47,15 +47,15 @@ class LocalDateRangeTest {
 
     @Test
     fun rangesOverlapUnlessOneEndsBeforeTheOtherStarts() {
-        val first = LocalDateRange(jan1, jan10)
-        assertTrue(first overlaps LocalDateRange(jan10, jan20), "touching on one day")
-        assertTrue(LocalDateRange(jan10, jan20) overlaps first, "touching on one day, reversed")
-        assertFalse(first overlaps LocalDateRange(jan11, jan20), "disjoint")
-        assertFalse(LocalDateRange(jan11, jan20) overlaps first, "disjoint, reversed")
-        assertTrue(LocalDateRange(jan1) overlaps LocalDateRange(jan20, jan20), "open end reaches a later range")
-        assertTrue(LocalDateRange(jan20, jan20) overlaps LocalDateRange(jan1), "open end reaches a later range, reversed")
-        assertFalse(LocalDateRange(jan11) overlaps first, "open range starting after the other ends")
-        assertTrue(LocalDateRange(jan1) overlaps LocalDateRange(jan20), "two open ranges")
+        val first = OngoingLocalDateRange(jan1, jan10)
+        assertTrue(first overlaps OngoingLocalDateRange(jan10, jan20), "touching on one day")
+        assertTrue(OngoingLocalDateRange(jan10, jan20) overlaps first, "touching on one day, reversed")
+        assertFalse(first overlaps OngoingLocalDateRange(jan11, jan20), "disjoint")
+        assertFalse(OngoingLocalDateRange(jan11, jan20) overlaps first, "disjoint, reversed")
+        assertTrue(OngoingLocalDateRange(jan1) overlaps OngoingLocalDateRange(jan20, jan20), "open end reaches a later range")
+        assertTrue(OngoingLocalDateRange(jan20, jan20) overlaps OngoingLocalDateRange(jan1), "open end reaches a later range, reversed")
+        assertFalse(OngoingLocalDateRange(jan11) overlaps first, "open range starting after the other ends")
+        assertTrue(OngoingLocalDateRange(jan1) overlaps OngoingLocalDateRange(jan20), "two open ranges")
 
         val closed = ClosedLocalDateRange(jan1, jan10)
         assertTrue(closed overlaps ClosedLocalDateRange(jan10, jan20))
@@ -76,12 +76,12 @@ class LocalDateRangeTest {
 
     @Test
     fun jsonRoundTrip() {
-        val open = LocalDateRange(jan1)
-        assertEquals("""{"start":"2026-01-01"}""", Json.encodeToString(LocalDateRange.serializer(), open))
-        assertEquals(open, Json.decodeFromString(LocalDateRange.serializer(), """{"start":"2026-01-01"}"""))
+        val open = OngoingLocalDateRange(jan1)
+        assertEquals("""{"start":"2026-01-01"}""", Json.encodeToString(OngoingLocalDateRange.serializer(), open))
+        assertEquals(open, Json.decodeFromString(OngoingLocalDateRange.serializer(), """{"start":"2026-01-01"}"""))
 
-        val range = LocalDateRange(jan1, jan10)
-        assertEquals(range, Json.decodeFromString(LocalDateRange.serializer(), Json.encodeToString(LocalDateRange.serializer(), range)))
+        val range = OngoingLocalDateRange(jan1, jan10)
+        assertEquals(range, Json.decodeFromString(OngoingLocalDateRange.serializer(), Json.encodeToString(OngoingLocalDateRange.serializer(), range)))
 
         val closed = ClosedLocalDateRange(jan1, jan10)
         assertEquals(

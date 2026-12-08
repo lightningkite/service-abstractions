@@ -166,11 +166,12 @@ public data class VirtualStruct(
         @Transient
         override val descriptor: SerialDescriptor by lazy {
             val descriptor = buildClassSerialDescriptor(serialName) {
+                annotations = this@VirtualStruct.annotations.mapNotNull { it.toAnnotationOrNull() }
                 for (field in structFields)
                     element(
                         elementName = field.name,
                         descriptor = serializers[field.index].descriptor,
-                        annotations = field.annotations.mapNotNull { it.toValidationAnnotationOrNull() },
+                        annotations = field.annotations.mapNotNull { it.toAnnotationOrNull() },
                         isOptional = field.optional
                     )
             }

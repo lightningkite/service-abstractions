@@ -9,7 +9,7 @@ import kotlinx.datetime.plus
 
 /** The days from [start] through [endInclusive]; a null [endInclusive] means the range is still running. */
 @Queryable
-public data class LocalDateRange(val start: LocalDate, val endInclusive: LocalDate? = null) {
+public data class OngoingLocalDateRange(val start: LocalDate, val endInclusive: LocalDate? = null) {
     init {
         require(endInclusive == null || endInclusive >= start) { "The range ends on $endInclusive, before it starts on $start." }
     }
@@ -18,7 +18,7 @@ public data class LocalDateRange(val start: LocalDate, val endInclusive: LocalDa
         value >= start && (endInclusive == null || value <= endInclusive)
 
     /** Whether the two ranges share at least one day. An open end always reaches [other]. */
-    public infix fun overlaps(other: LocalDateRange): Boolean =
+    public infix fun overlaps(other: OngoingLocalDateRange): Boolean =
         (endInclusive == null || other.start <= endInclusive) && (other.endInclusive == null || start <= other.endInclusive)
 }
 

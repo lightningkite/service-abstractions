@@ -1,7 +1,7 @@
 package com.lightningkite.services.database
 
 import com.lightningkite.services.data.ClosedLocalDateRange
-import com.lightningkite.services.data.LocalDateRange
+import com.lightningkite.services.data.OngoingLocalDateRange
 import com.lightningkite.services.data.Queryable
 import com.lightningkite.services.data.endInclusive
 import com.lightningkite.services.data.start
@@ -15,7 +15,7 @@ import kotlin.test.assertEquals
 @Queryable
 data class DatedRow(
     override val _id: String,
-    val range: LocalDateRange,
+    val range: OngoingLocalDateRange,
     val period: ClosedLocalDateRange,
 ) : HasId<String>
 
@@ -27,8 +27,8 @@ class InMemoryTableDateRangeTest {
     private suspend fun table() = InMemoryTable(serializer = DatedRow.serializer()).also {
         it.insert(
             listOf(
-                DatedRow("ended", LocalDateRange(jan1, jan10), ClosedLocalDateRange(jan1, jan10)),
-                DatedRow("open", LocalDateRange(jan10), ClosedLocalDateRange(jan10, jan20)),
+                DatedRow("ended", OngoingLocalDateRange(jan1, jan10), ClosedLocalDateRange(jan1, jan10)),
+                DatedRow("open", OngoingLocalDateRange(jan10), ClosedLocalDateRange(jan10, jan20)),
             )
         )
     }

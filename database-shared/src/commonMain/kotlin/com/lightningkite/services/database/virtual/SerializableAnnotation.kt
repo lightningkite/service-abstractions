@@ -13,8 +13,26 @@ public data class SerializableAnnotation(
 ) {
     public companion object {
         private val __do_not_use_externally__parsers = HashMap<String, (Annotation) -> SerializableAnnotation>()
+        private val builders = HashMap<String, (Map<String, SerializableAnnotationValue>) -> Annotation?>()
         @Suppress("unused")
         private val __defaults_loaded__ = DefaultSerializableAnnotationParsers
+
+        /**
+         * Registers both directions for the annotation class named [fqn]: [toValues] turns an annotation into its
+         * serializable values, and [fromValues] builds the annotation back from them, returning null when the values
+         * don't fit (a missing name or a value of the wrong type).
+         */
+        public fun <T : Annotation> parser(
+            fqn: String,
+            toValues: (T) -> Map<String, SerializableAnnotationValue>,
+            fromValues: (Map<String, SerializableAnnotationValue>) -> T?,
+        ) {
+            @Suppress("UNCHECKED_CAST")
+            __do_not_use_externally__parsers[fqn] = { SerializableAnnotation(fqn, toValues(it as T)) }
+            builders[fqn] = fromValues
+        }
+
+        @Deprecated("Register the reverse direction too, so the annotation can be rebuilt from its serializable form.")
         public fun <T : Annotation> parser(name: String, handler: (T) -> SerializableAnnotation) {
             @Suppress("UNCHECKED_CAST")
             __do_not_use_externally__parsers[name] = handler as ((Annotation) -> SerializableAnnotation)
@@ -28,6 +46,9 @@ public data class SerializableAnnotation(
                 ?: reflectAnnotation(annotation)
         }
     }
+
+    /** The annotation this describes, or null when no [parser] for [fqn] can build one from these [values]. */
+    public fun toAnnotationOrNull(): Annotation? = builders[fqn]?.invoke(values)
 }
 
 @Serializable

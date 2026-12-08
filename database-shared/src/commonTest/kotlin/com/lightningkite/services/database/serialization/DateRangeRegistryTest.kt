@@ -2,7 +2,7 @@
 package com.lightningkite.services.database
 
 import com.lightningkite.services.data.ClosedLocalDateRange
-import com.lightningkite.services.data.LocalDateRange
+import com.lightningkite.services.data.OngoingLocalDateRange
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -12,7 +12,7 @@ import kotlin.test.assertEquals
 
 @Serializable
 data class DateRangeHolder(
-    val employed: LocalDateRange,
+    val employed: OngoingLocalDateRange,
     val season: ClosedLocalDateRange,
 )
 
@@ -30,7 +30,7 @@ class DateRangeRegistryTest {
         val holder = client[DateRangeHolder.serializer().descriptor.serialName, arrayOf()]!!
 
         val original = DateRangeHolder(
-            employed = LocalDateRange(LocalDate(2026, 12, 4)),
+            employed = OngoingLocalDateRange(LocalDate(2026, 12, 4)),
             season = ClosedLocalDateRange(LocalDate(2026, 6, 1), LocalDate(2026, 8, 31)),
         )
         val read = Json.decodeFromString(holder, Json.encodeToString(DateRangeHolder.serializer(), original)) as VirtualInstance
