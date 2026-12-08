@@ -92,54 +92,50 @@ class SerializationLoopTest {
     // ============================================================
     val allModifications: List<Pair<String, Modification<LargeTestModel>>> = listOf(
         // --- No-op Modification ---
-        "Nothing" to modification { /* no modifications */ },
+        "Nothing" to modificationOf<LargeTestModel>(),
 
         // --- Chained Modifications ---
-        "Chain" to modification { it ->
-            it.int assign 1
-            it.string assign "test"
-        },
+        "Chain" to modificationOf(
+            LargeTestModel.int assign 1,
+            LargeTestModel.string assign "test"
+        ),
 
         // --- Nullable Modification ---
-        "IfNotNull" to modification { it -> it.intNullable.notNull assign 42 },
+        "IfNotNull" to (LargeTestModel.intNullable.notNull assign 42),
 
         // --- Assignment Modification ---
-        "Assign" to modification { it -> it.int assign 42 },
+        "Assign" to (LargeTestModel.int assign 42),
 
         // --- Comparable Coercion Modifications ---
-        "CoerceAtMost" to modification { it -> it.int coerceAtMost 100 },
-        "CoerceAtLeast" to modification { it -> it.int coerceAtLeast 0 },
+        "CoerceAtMost" to (LargeTestModel.int coerceAtMost 100),
+        "CoerceAtLeast" to (LargeTestModel.int coerceAtLeast 0),
 
         // --- Numeric Modifications ---
-        "Increment" to modification { it -> it.int += 5 },
-        "Multiply" to modification { it -> it.int *= 2 },
+        "Increment" to (LargeTestModel.int incrementBy 5),
+        "Multiply" to (LargeTestModel.int multiplyBy 2),
 
         // --- List Modifications ---
-        "ListAppend (also: AppendList)" to modification { it -> it.list += listOf(1, 2, 3) },
-        "ListRemove (also: Remove)" to modification { it -> it.list removeAll { e -> e gt 10 } },
-        "ListRemoveInstances (also: RemoveInstances)" to modification { it -> it.list -= listOf(1, 2, 3) },
-        "ListPerElement (also: PerElement)" to modification { it -> it.list forEach { e -> e += 1 } },
-        "ListPerElement with condition" to modification { it ->
-            it.list.forEachIf(
-                condition = { e -> e gt 5 },
-                modification = { e -> e += 10 }
-            )
-        },
+        "ListAppend (also: AppendList)" to (LargeTestModel.list append listOf(1, 2, 3)),
+        "ListRemove (also: Remove)" to LargeTestModel.list.removeWhere(Lens<Int>() gt 10),
+        "ListRemoveInstances (also: RemoveInstances)" to (LargeTestModel.list remove listOf(1, 2, 3)),
+        "ListPerElement (also: PerElement)" to LargeTestModel.list.updateEach(Lens<Int>() incrementBy 1),
+        "ListPerElement with condition" to LargeTestModel.list.updateWhere(
+            Lens<Int>() gt 5,
+            Lens<Int>() incrementBy 10
+        ),
 
         // --- Set Modifications ---
-        "SetAppend (also: AppendSet)" to modification { it -> it.set += setOf(1, 2, 3) },
-        "SetRemove" to modification { it -> it.set removeAll { e -> e gt 10 } },
-        "SetRemoveInstances" to modification { it -> it.set -= setOf(1, 2, 3) },
-        "SetPerElement" to modification { it -> it.set forEach { e -> e += 1 } },
-        "SetPerElement with condition" to modification { it ->
-            it.set.forEachIf(
-                condition = { e -> e gt 5 },
-                modification = { e -> e += 10 }
-            )
-        },
+        "SetAppend (also: AppendSet)" to (LargeTestModel.set append setOf(1, 2, 3)),
+        "SetRemove" to LargeTestModel.set.removeWhere(Lens<Int>() gt 10),
+        "SetRemoveInstances" to (LargeTestModel.set remove setOf(1, 2, 3)),
+        "SetPerElement" to LargeTestModel.set.updateEach(Lens<Int>() incrementBy 1),
+        "SetPerElement with condition" to LargeTestModel.set.updateWhere(
+            Lens<Int>() gt 5,
+            Lens<Int>() incrementBy 10
+        ),
 
         // --- Nested Field Modification ---
-        "OnField (uses field name as serial key)" to modification { it -> it.embedded.value1 assign "new value" },
+        "OnField (uses field name as serial key)" to (LargeTestModel.embedded.value1 assign "new value"),
     )
 
     // ============================================================
@@ -179,19 +175,15 @@ class SerializationLoopTest {
     @Test
     fun complexModificationExample() {
         // Complex example combining multiple modification types
-        loop("Complex Modification", Modification<LargeTestModel> { it ->
-            it.int += 1
-            it.int coerceAtMost 100
-            it.list += listOf(99)
-            it.embedded.value1 assign "updated"
-        })
+        loop("Complex Modification", modificationOf(
+            LargeTestModel.int incrementBy 1,
+            LargeTestModel.int coerceAtMost 100,
+            LargeTestModel.list append listOf(99),
+            LargeTestModel.embedded.value1 assign "updated"
+        ))
     }
 
     // Helper to create conditions with the LargeTestModel type
     private inline fun condition(crossinline setup: (Lens<LargeTestModel, LargeTestModel>) -> Condition<LargeTestModel>): Condition<LargeTestModel> =
         Condition<LargeTestModel>(setup)
-
-    // Helper to create modifications with the LargeTestModel type
-    private inline fun modification(crossinline setup: ModificationBuilder<LargeTestModel>.(Lens<LargeTestModel, LargeTestModel>) -> Unit): Modification<LargeTestModel> =
-        Modification<LargeTestModel>(setup)
 }

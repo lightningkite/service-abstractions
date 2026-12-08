@@ -334,7 +334,7 @@ abstract class SealedPathTests {
         val items = payments.map { SealedPathTestModel(payment = it) }
         collection.insert(items)
         val orderBy = listOf(SortPart(Lens<SealedPathTestModel>().payment.asCard.amount, ascending = false))
-        val modification = Modification<SealedPathTestModel> { it.payment.asCard.last4 assign "9999" }
+        val modification = SealedPathTestModel.payment.asCard.last4 assign "9999"
         val condition = Condition<SealedPathTestModel> { it.payment isType Payment.Card.serializer() }
         val target = items.filter { condition(it) }.sortedWith(orderBy.comparator!!).first()
         val change = collection.updateOne(condition, modification, orderBy)
@@ -364,7 +364,7 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(shape = Shape.Circle(1)),
             "test_asType_field_increment",
-            Modification { it.shape.asCircle.radius += 2 }
+            SealedPathTestModel.shape.asCircle.radius incrementBy 2
         )
     }
 
@@ -373,7 +373,7 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(shape = Shape.Square(2, "a")),
             "test_asType_field_assign",
-            Modification { it.shape.asSquare.label assign "changed" }
+            SealedPathTestModel.shape.asSquare.label assign "changed"
         )
     }
 
@@ -382,7 +382,7 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(shape = Shape.Circle(1)),
             "test_asType_assign",
-            Modification { it.shape.asCircle assign Shape.Circle(9) }
+            SealedPathTestModel.shape.asCircle assign Shape.Circle(9)
         )
     }
 
@@ -391,10 +391,10 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(shape = Shape.Square(2, "a")),
             "test_asType_multiple_fields",
-            Modification {
-                it.shape.asSquare.side += 1
-                it.shape.asSquare.label assign "changed"
-            }
+            modificationOf(
+                SealedPathTestModel.shape.asSquare.side incrementBy 1,
+                SealedPathTestModel.shape.asSquare.label assign "changed",
+            )
         )
     }
 
@@ -403,7 +403,7 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(shapeNullable = Shape.Circle(1)),
             "test_notNull_asType_increment",
-            Modification { it.shapeNullable.notNull.asCircle.radius += 1 }
+            SealedPathTestModel.shapeNullable.notNull.asCircle.radius incrementBy 1
         )
     }
 
@@ -412,12 +412,10 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(shapes = listOf(Shape.Circle(1), Shape.Square(1), Shape.Circle(5), Shape.Empty)),
             "test_list_forEachIf_asType",
-            Modification {
-                it.shapes.forEachIf(
-                    condition = { it isType Shape.Circle.serializer() },
-                    modification = { it.asCircle.radius += 1 }
-                )
-            }
+            SealedPathTestModel.shapes.updateWhere(
+                Shape.path isType Shape.Circle.serializer(),
+                Shape.path.asCircle.radius incrementBy 1,
+            )
         )
     }
 
@@ -426,7 +424,7 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(shape = Shape.Square(2, "a")),
             "test_asType_field_increment_otherVariant",
-            Modification { it.shape.asCircle.radius += 2 }
+            SealedPathTestModel.shape.asCircle.radius incrementBy 2
         )
     }
 
@@ -435,7 +433,7 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(shape = Shape.Empty),
             "test_asType_assign_otherVariant",
-            Modification { it.shape.asCircle assign Shape.Circle(9) }
+            SealedPathTestModel.shape.asCircle assign Shape.Circle(9)
         )
     }
 
@@ -444,7 +442,7 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(shapeNullable = null),
             "test_notNull_asType_increment_null",
-            Modification { it.shapeNullable.notNull.asCircle.radius += 1 }
+            SealedPathTestModel.shapeNullable.notNull.asCircle.radius incrementBy 1
         )
     }
 
@@ -453,7 +451,7 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(shapeNullable = Shape.Square(2, "a")),
             "test_notNull_asType_increment_otherVariant",
-            Modification { it.shapeNullable.notNull.asCircle.radius += 1 }
+            SealedPathTestModel.shapeNullable.notNull.asCircle.radius incrementBy 1
         )
     }
 
@@ -462,12 +460,12 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(shape = Shape.Square(2, "a"), payment = Payment.Card(10, "1111")),
             "test_asType_chain_otherVariant",
-            Modification {
-                it.shape.asCircle.radius += 1
-                it.shape.asSquare.label assign "changed"
-                it.payment.asCard.amount += 5
-                it.payment.asCashPayment.currency assign "EUR"
-            }
+            modificationOf(
+                SealedPathTestModel.shape.asCircle.radius incrementBy 1,
+                SealedPathTestModel.shape.asSquare.label assign "changed",
+                SealedPathTestModel.payment.asCard.amount incrementBy 5,
+                SealedPathTestModel.payment.asCashPayment.currency assign "EUR",
+            )
         )
     }
 
@@ -476,12 +474,12 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(shapes = listOf(Shape.Circle(1), Shape.Square(1), Shape.Circle(5), Shape.Empty)),
             "test_list_forEach_asType",
-            Modification {
-                it.shapes.forEach {
-                    it.asCircle.radius += 1
-                    it.asSquare.label assign "changed"
-                }
-            }
+            SealedPathTestModel.shapes.updateEach(
+                modificationOf(
+                    Shape.path.asCircle.radius incrementBy 1,
+                    Shape.path.asSquare.label assign "changed",
+                )
+            )
         )
     }
 
@@ -490,12 +488,10 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(shapes = listOf(Shape.Circle(1), Shape.Square(1), Shape.Circle(5), Shape.Square(5), Shape.Empty)),
             "test_list_forEachIf_asType_partlySelected",
-            Modification {
-                it.shapes.forEachIf(
-                    condition = { it neq Shape.Circle(1) },
-                    modification = { it.asSquare.side += 1 }
-                )
-            }
+            SealedPathTestModel.shapes.updateWhere(
+                Shape.path neq Shape.Circle(1),
+                Shape.path.asSquare.side incrementBy 1,
+            )
         )
     }
 
@@ -505,7 +501,7 @@ abstract class SealedPathTests {
         val items = shapes.map { SealedPathTestModel(shape = it) }
         collection.insert(items)
         val condition = Condition<SealedPathTestModel> { it.shape isType Shape.Circle.serializer() }
-        val modification = Modification<SealedPathTestModel> { it.shape.asCircle.radius += 10 }
+        val modification = SealedPathTestModel.shape.asCircle.radius incrementBy 10
         collection.updateMany(condition, modification)
         val expected = items.map { if (condition(it)) modification(it) else it }.sortedBy { it._id }
         assertEquals(expected, collection.find(Condition.Always).toList().sortedBy { it._id })
@@ -516,7 +512,7 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(payment = Payment.Card(10, "1111")),
             "test_sealedClass_asType_field_increment",
-            Modification { it.payment.asCard.amount += 5 }
+            SealedPathTestModel.payment.asCard.amount incrementBy 5
         )
     }
 
@@ -525,7 +521,7 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(payment = CashPayment(10, "USD")),
             "test_sealedClass_topLevelVariant_field_assign",
-            Modification { it.payment.asCashPayment.currency assign "EUR" }
+            SealedPathTestModel.payment.asCashPayment.currency assign "EUR"
         )
     }
 
@@ -534,7 +530,7 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(payment = CashPayment(10, "USD")),
             "test_sealedClass_asType_assign",
-            Modification { it.payment.asCashPayment assign CashPayment(99, "GBP") }
+            SealedPathTestModel.payment.asCashPayment assign CashPayment(99, "GBP")
         )
     }
 
@@ -543,12 +539,10 @@ abstract class SealedPathTests {
         modificationTest(
             SealedPathTestModel(payments = listOf(Payment.Card(10), CashPayment(10), Payment.Pending, Payment.Card(3))),
             "test_sealedClass_list_forEachIf_asType",
-            Modification {
-                it.payments.forEachIf(
-                    condition = { it isType Payment.Card.serializer() },
-                    modification = { it.asCard.amount += 1 }
-                )
-            }
+            SealedPathTestModel.payments.updateWhere(
+                Payment.path isType Payment.Card.serializer(),
+                Payment.path.asCard.amount incrementBy 1,
+            )
         )
     }
 

@@ -16,7 +16,7 @@ class InterceptChangePerInstanceUpsertTest {
         // Records the instance it's given and raises order by 100, so whether it ran shows in what's stored.
         val table = base.interceptChangePerInstance { current, modification ->
             seen += current
-            Modification.Chain(listOf(modification, modification { it.order += 100 }))
+            Modification.Chain(listOf(modification, ForwardingTestModel.order incrementBy 100))
         }
     }
 

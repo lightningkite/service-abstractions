@@ -84,7 +84,7 @@ abstract class OperationsTests() {
         val basis = (0..100).map { LargeTestModel(int = it) }
         collection.insert(basis)
         val cond = Condition<LargeTestModel> { it.int gt 50 }
-        val mod = Modification<LargeTestModel> { it.boolean assign true }
+        val mod = LargeTestModel.boolean assign true
         val out = collection.updateMany(cond, mod)
         assertEquals(basis.map { if (cond(it)) mod(it) else it }, collection.all().toList().sortedBy { it.int })
         assertEquals(
@@ -110,14 +110,14 @@ abstract class OperationsTests() {
     fun test_wackyUpsert() = runTest {
         val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("test_wackyUpsert"))
         var m = LargeTestModel(int = 2, byte = 1)
-        var updated = collection.upsertOne(Condition { it._id eq m._id }, Modification { it.boolean assign true }, m)
+        var updated = collection.upsertOne(Condition { it._id eq m._id }, LargeTestModel.boolean assign true, m)
         assertEquals(null, updated.old)
         assertEquals(m, updated.new)
         m = collection.get(m._id)!!
         assertEquals(m, updated.new)
         updated = collection.upsertOne(
             Condition { it._id eq m._id },
-            Modification { it.byte assign 1 },
+            LargeTestModel.byte assign 1,
             LargeTestModel(byte = 1)
         )
         assertEquals(m, updated.old)
@@ -129,14 +129,14 @@ abstract class OperationsTests() {
     fun test_normalUpsert() = runTest {
         val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("test_normalUpsert"))
         var m = LargeTestModel(int = 2, boolean = true)
-        var updated = collection.upsertOne(Condition { it._id eq m._id }, Modification { it.boolean assign true }, m)
+        var updated = collection.upsertOne(Condition { it._id eq m._id }, LargeTestModel.boolean assign true, m)
         assertEquals(null, updated.old)
         assertEquals(m, updated.new)
         m = collection.get(m._id)!!
         assertEquals(m, updated.new)
         updated = collection.upsertOne(
             Condition { it._id eq m._id },
-            Modification { it.byte assign 1 },
+            LargeTestModel.byte assign 1,
             LargeTestModel(byte = 1)
         )
         assertEquals(m, updated.old)
@@ -148,14 +148,14 @@ abstract class OperationsTests() {
     fun test_modUpsert() = runTest {
         val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("test_modUpsert"))
         var m = LargeTestModel(int = 2, boolean = true, byte = 1)
-        var updated = collection.upsertOne(Condition { it._id eq m._id }, Modification { it.byte plusAssign 1 }, m)
+        var updated = collection.upsertOne(Condition { it._id eq m._id }, LargeTestModel.byte incrementBy 1, m)
         assertEquals(null, updated.old)
         assertEquals(m, updated.new)
         m = collection.get(m._id)!!
         assertEquals(m, updated.new)
         updated = collection.upsertOne(
             Condition { it._id eq m._id },
-            Modification { it.byte plusAssign 1 },
+            LargeTestModel.byte incrementBy 1,
             LargeTestModel(byte = 1)
         )
         assertEquals(m, updated.old)
@@ -163,7 +163,7 @@ abstract class OperationsTests() {
         assertEquals(m, updated.new)
         updated = collection.upsertOne(
             Condition { it._id eq m._id },
-            Modification { it.byte plusAssign 1 },
+            LargeTestModel.byte incrementBy 1,
             LargeTestModel(byte = 1)
         )
         assertEquals(m, updated.old)
@@ -177,13 +177,13 @@ abstract class OperationsTests() {
         var m = LargeTestModel(int = 2)
         var updated = collection.upsertOneIgnoringResult(
             Condition { it._id eq m._id },
-            Modification { it.boolean assign true },
+            LargeTestModel.boolean assign true,
             m
         )
         m = collection.get(m._id)!!
         assertEquals(false, updated)
         updated =
-            collection.upsertOneIgnoringResult(Condition { it._id eq m._id }, Modification { it.byte assign 1 }, m)
+            collection.upsertOneIgnoringResult(Condition { it._id eq m._id }, LargeTestModel.byte assign 1, m)
         m = collection.get(m._id)!!
         assertEquals(true, updated)
     }
@@ -194,13 +194,13 @@ abstract class OperationsTests() {
         var m = LargeTestModel(int = 2, boolean = true)
         var updated = collection.upsertOneIgnoringResult(
             Condition { it._id eq m._id },
-            Modification { it.boolean assign true },
+            LargeTestModel.boolean assign true,
             m
         )
         m = collection.get(m._id)!!
         assertEquals(false, updated)
         updated =
-            collection.upsertOneIgnoringResult(Condition { it._id eq m._id }, Modification { it.byte assign 1 }, m)
+            collection.upsertOneIgnoringResult(Condition { it._id eq m._id }, LargeTestModel.byte assign 1, m)
         m = collection.get(m._id)!!
         assertEquals(true, updated)
     }
@@ -210,11 +210,11 @@ abstract class OperationsTests() {
         val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("test_modUpsert"))
         var m = LargeTestModel(int = 2, boolean = true, byte = 1)
         var updated =
-            collection.upsertOneIgnoringResult(Condition { it._id eq m._id }, Modification { it.byte plusAssign 1 }, m)
+            collection.upsertOneIgnoringResult(Condition { it._id eq m._id }, LargeTestModel.byte incrementBy 1, m)
         m = collection.get(m._id)!!
         assertEquals(false, updated)
         updated =
-            collection.upsertOneIgnoringResult(Condition { it._id eq m._id }, Modification { it.byte plusAssign 1 }, m)
+            collection.upsertOneIgnoringResult(Condition { it._id eq m._id }, LargeTestModel.byte incrementBy 1, m)
         m = collection.get(m._id)!!
         assertEquals(true, updated)
     }
@@ -279,9 +279,7 @@ abstract class OperationsTests() {
         collection().insertOne(CompoundKeyTestModel(CompoundTestKey("A", "B")))
         collection().updateOne(Condition {
             it._id.eq(CompoundTestKey("A", "B")) and it._id.first.eq("A")
-        }, Modification {
-            it.value assign 1
-        })
+        }, CompoundKeyTestModel.value assign 1)
         collection().find(Condition(true)).collect { println(it) }
     }
 }

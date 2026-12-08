@@ -53,7 +53,7 @@ abstract class SingleRowOperationTests {
     private suspend fun Table<LargeTestModel>.all() = find(Condition.Always).toList()
 
     /** The mark an update-style operation leaves; every seeded row starts `false`. */
-    private val mark = Modification<LargeTestModel> { it.boolean assign true }
+    private val mark = LargeTestModel.boolean assign true
 
     /** Asserts the table still holds every row and that exactly one of them carries [mark]. */
     private suspend fun Table<LargeTestModel>.assertOneMarked(): LargeTestModel {
@@ -329,7 +329,7 @@ abstract class SingleRowOperationTests {
         val collection = seeded("srot_updateOne_oldValue")
         val change = collection.updateOne(
             Condition { it.int eq 3 },
-            Modification { it.string assign "changed" },
+            LargeTestModel.string assign "changed",
         )
         // `old` is an observation of the database and must reflect the pre-change row exactly.
         assertEquals(3, change.old?.int)

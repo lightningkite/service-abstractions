@@ -43,13 +43,13 @@ class InMemoryTableUniqueIndexTest {
         val table = pairs()
         table.insert(listOf(UniquePair("1", "x", 1), UniquePair("2", "y", 1)))
         assertFailsWith<UniqueViolationException> {
-            table.updateOne(Condition { it._id eq "2" }, Modification { it.a assign "x" })
+            table.updateOne(Condition { it._id eq "2" }, UniquePair.a assign "x")
         }
         assertEquals(UniquePair("2", "y", 1), table.get("2"))
         // The failed update must not have claimed ("x", 1) for row 2 nor released ("y", 1).
         assertFailsWith<UniqueViolationException> { table.insertOne(UniquePair("3", "y", 1)) }
         table.deleteOne(Condition { it._id eq "1" })
-        table.updateOne(Condition { it._id eq "2" }, Modification { it.a assign "x" })
+        table.updateOne(Condition { it._id eq "2" }, UniquePair.a assign "x")
         assertEquals(UniquePair("2", "x", 1), table.get("2"))
     }
 
@@ -57,9 +57,9 @@ class InMemoryTableUniqueIndexTest {
     fun updateNotTouchingKeyDoesNotConflictWithItself() = runTest {
         val table = pairs()
         table.insertOne(UniquePair("1", "x", 1))
-        table.updateOne(Condition { it._id eq "1" }, Modification { it.b assign 1 })
+        table.updateOne(Condition { it._id eq "1" }, UniquePair.b assign 1)
         table.replaceOne(Condition { it._id eq "1" }, UniquePair("1", "x", 1))
-        table.upsertOne(Condition { it._id eq "1" }, Modification { it.a assign "x" }, UniquePair("1", "x", 1))
+        table.upsertOne(Condition { it._id eq "1" }, UniquePair.a assign "x", UniquePair("1", "x", 1))
         assertEquals(1, table.count())
     }
 
@@ -67,7 +67,7 @@ class InMemoryTableUniqueIndexTest {
     fun keyFreedByUpdateCanBeTaken() = runTest {
         val table = pairs()
         table.insertOne(UniquePair("1", "x", 1))
-        table.updateOne(Condition { it._id eq "1" }, Modification { it.b assign 2 })
+        table.updateOne(Condition { it._id eq "1" }, UniquePair.b assign 2)
         table.insertOne(UniquePair("2", "x", 1))
         assertFailsWith<UniqueViolationException> { table.insertOne(UniquePair("3", "x", 2)) }
     }
@@ -86,7 +86,7 @@ class InMemoryTableUniqueIndexTest {
         val table = pairs()
         table.insert(listOf(UniquePair("1", "x", 1), UniquePair("2", "x", 2)))
         assertFailsWith<UniqueViolationException> {
-            table.updateMany(Condition.Always, Modification { it.b assign 3 })
+            table.updateMany(Condition.Always, UniquePair.b assign 3)
         }
     }
 
@@ -121,7 +121,7 @@ class InMemoryTableUniqueIndexTest {
         assertFailsWith<UniqueViolationException> { table.insertOne(SparsePair("8", "x", 1)) }
         // Moving a row from a null key onto a taken one is still a conflict.
         assertFailsWith<UniqueViolationException> {
-            table.updateOne(Condition { it._id eq "3" }, Modification { it.b assign 1 })
+            table.updateOne(Condition { it._id eq "3" }, SparsePair.b assign 1)
         }
     }
 
