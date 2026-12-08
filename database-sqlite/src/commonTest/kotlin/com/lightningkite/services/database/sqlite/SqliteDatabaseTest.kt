@@ -74,10 +74,10 @@ class SqliteDatabaseTest {
         val database = freshDatabase()
         val table = database.prepare(DatabaseTableDefinition(Task.serializer(), "Task"))
         table.insert(Level.entries.map { Task(level = it) })
-        assertEquals(Level.entries, table.find(Condition.Always, sort { it.level.ascending() }).toList().map { it.level })
+        assertEquals(Level.entries, table.find(Condition.Always, listOf(Task.level.ascending())).toList().map { it.level })
         assertEquals(listOf(Level.Medium), table.find(Condition { it.level gt Level.High }).toList().map { it.level })
         table.updateMany(Condition.Always, Task.level coerceAtMost Level.High)
-        assertEquals(listOf(Level.Low, Level.High, Level.High), table.find(Condition.Always, sort { it.level.ascending() }).toList().map { it.level })
+        assertEquals(listOf(Level.Low, Level.High, Level.High), table.find(Condition.Always, listOf(Task.level.ascending())).toList().map { it.level })
         database.disconnect()
     }
 
@@ -141,7 +141,7 @@ class SqliteDatabaseTest {
         table.insert((0 until 20).map { Note(title = if (it % 2 == 0) "even $it" else "odd $it") })
         val page = table.find(
             Condition<Note> { it.title.mapCondition(Condition.RegexMatches("^even")) },
-            orderBy = sort { it.title.ascending() },
+            orderBy = listOf(Note.title.ascending()),
             skip = 2,
             limit = 3,
         ).toList()

@@ -1,16 +1,46 @@
-@file:Suppress("PackageDirectoryMismatch")
+@file:Suppress("PackageDirectoryMismatch", "DEPRECATION")
+@file:MustUseReturnValues
 package com.lightningkite.services.database
 
 import com.lightningkite.services.database.optics.*
 
 import kotlin.jvm.JvmName
 
+/** Returns a [SortPart] ordering by this field from smallest to largest. */
+public fun <K, V : Comparable<V>> Optic<K, V>.ascending(): SortPart<K> = SortPart(this, ascending = true)
+
+/** Returns a [SortPart] ordering by this field from largest to smallest. */
+public fun <K, V : Comparable<V>> Optic<K, V>.descending(): SortPart<K> = SortPart(this, ascending = false)
+
+/** Returns a [SortPart] ordering by this string field from smallest to largest, ignoring case if [ignoreCase] is `true`. */
+@JvmName("stringAscending")
+public fun <K> Optic<K, String>.ascending(ignoreCase: Boolean): SortPart<K> = SortPart(this, ascending = true, ignoreCase = ignoreCase)
+
+/** Returns a [SortPart] ordering by this string field from largest to smallest, ignoring case if [ignoreCase] is `true`. */
+@JvmName("stringDescending")
+public fun <K> Optic<K, String>.descending(ignoreCase: Boolean): SortPart<K> = SortPart(this, ascending = false, ignoreCase = ignoreCase)
+
+@RequiresOptIn("This will sort by the enum's name, not its ordinal value", RequiresOptIn.Level.WARNING)
+public annotation class SortByEnumName
+
+/** Returns a [SortPart] ordering by this enum field's name, from smallest to largest. */
+@SortByEnumName
+@JvmName("enumAscending")
+public fun <K, E : Enum<E>> Optic<K, E>.ascending(): SortPart<K> = SortPart(this, ascending = true)
+
+/** Returns a [SortPart] ordering by this enum field's name, from largest to smallest. */
+@SortByEnumName
+@JvmName("enumDescending")
+public fun <K, E : Enum<E>> Optic<K, E>.descending(): SortPart<K> = SortPart(this, ascending = false)
+
+@Deprecated("Build the sort directly from optics, e.g. `listOf(User.age.descending(), User.name.ascending())`.")
 public inline fun <reified T> sort(setup: SortBuilder<T>.(Lens<T, T>) -> Unit): List<SortPart<T>> {
     return SortBuilder<T>().apply {
         setup(this, Lens())
     }.build()
 }
 
+@Deprecated("Build the sort directly from optics, e.g. `listOf(User.age.descending(), User.name.ascending())`.")
 public class SortBuilder<K>() {
     private val sortParts: ArrayList<SortPart<K>> = ArrayList()
     public fun add(sort: SortPart<K>) {

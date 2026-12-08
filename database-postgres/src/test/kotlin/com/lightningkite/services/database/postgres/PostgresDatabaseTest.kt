@@ -154,7 +154,7 @@ class PostgresRetrievalTest {
         val higher = LargeTestModel(instant = Instant.fromEpochMilliseconds(15000L))
         val middle = LargeTestModel(instant = Instant.fromEpochMilliseconds(10000L))
         collection.insertMany(listOf(lower, higher, middle))
-        val result = collection.find(Condition.Always, orderBy = sort { it.instant.ascending() }).toList()
+        val result = collection.find(Condition.Always, orderBy = listOf(LargeTestModel.instant.ascending())).toList()
         println(result)
         assertEquals(result.size, 3)
         assertEquals(result[0], lower)

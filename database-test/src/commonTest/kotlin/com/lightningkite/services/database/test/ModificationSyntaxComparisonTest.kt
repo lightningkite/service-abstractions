@@ -96,6 +96,28 @@ class ModificationSyntaxComparisonTest {
     }
 
     @Test
+    fun sortSingle() {
+        val old = sort<LargeTestModel> { it.int.descending() }
+        val new = listOf(LargeTestModel.int.descending())
+        assertEquals(old, new)
+    }
+
+    @Test
+    fun sortSeveral() {
+        val old = sort<LargeTestModel> {
+            it.embedded.value2.ascending()
+            it.string.descending(ignoreCase = true)
+            it.instant.ascending()
+        }
+        val new = listOf(
+            LargeTestModel.embedded.value2.ascending(),
+            LargeTestModel.string.descending(ignoreCase = true),
+            LargeTestModel.instant.ascending(),
+        )
+        assertEquals(old, new)
+    }
+
+    @Test
     fun everything() {
         val old = Modification<LargeTestModel> {
             it.boolean assign true

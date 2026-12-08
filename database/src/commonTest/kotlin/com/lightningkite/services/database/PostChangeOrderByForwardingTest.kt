@@ -59,7 +59,7 @@ class PostChangeOrderByForwardingTest {
     fun postChangeForwardsOrderByOnIgnoringResultOverrides() = runTest {
         val (_, spy) = newSpy()
         val wrapped = spy.postChange { _, _ -> }
-        val order = sort<ForwardingTestModel> { it.order.descending() }
+        val order = listOf(ForwardingTestModel.order.descending())
 
         wrapped.updateOneIgnoringResult(Condition.Always, ForwardingTestModel.order assign 1, order)
         assertEquals(order, spy.lastUpdateOrderBy, "postChange's updateOneIgnoringResult must forward orderBy")
@@ -72,7 +72,7 @@ class PostChangeOrderByForwardingTest {
     fun postNewValueForwardsOrderByOnIgnoringResultOverrides() = runTest {
         val (_, spy) = newSpy()
         val wrapped = spy.postNewValue { }
-        val order = sort<ForwardingTestModel> { it.order.descending() }
+        val order = listOf(ForwardingTestModel.order.descending())
 
         wrapped.updateOneIgnoringResult(Condition.Always, ForwardingTestModel.order assign 1, order)
         assertEquals(order, spy.lastUpdateOrderBy, "postNewValue's updateOneIgnoringResult must forward orderBy")

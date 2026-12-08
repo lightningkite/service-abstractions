@@ -51,19 +51,19 @@ public infix fun <K, T> Optic<K, Set<T>>.remove(item: T): Modification<K> =
     mapModification(Modification.SetRemoveInstances(setOf(item)))
 
 @JvmName("removeWhereList")
-public infix fun <K, T> Optic<K, List<T>>.removeWhere(condition: Condition<T>): Modification<K> =
+public fun <K, T> Optic<K, List<T>>.removeWhere(condition: Condition<T>): Modification<K> =
     mapModification(Modification.ListRemove(condition))
 
 @JvmName("removeWhereSet")
-public infix fun <K, T> Optic<K, Set<T>>.removeWhere(condition: Condition<T>): Modification<K> =
+public fun <K, T> Optic<K, Set<T>>.removeWhere(condition: Condition<T>): Modification<K> =
     mapModification(Modification.SetRemove(condition))
 
 @JvmName("updateEachList")
-public infix fun <K, T> Optic<K, List<T>>.updateEach(modification: Modification<T>): Modification<K> =
+public fun <K, T> Optic<K, List<T>>.updateEach(modification: Modification<T>): Modification<K> =
     mapModification(Modification.ListPerElement(Condition.Always, modification))
 
 @JvmName("updateEachSet")
-public infix fun <K, T> Optic<K, Set<T>>.updateEach(modification: Modification<T>): Modification<K> =
+public fun <K, T> Optic<K, Set<T>>.updateEach(modification: Modification<T>): Modification<K> =
     mapModification(Modification.SetPerElement(Condition.Always, modification))
 
 @JvmName("updateWhereList")

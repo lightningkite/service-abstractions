@@ -28,7 +28,7 @@ abstract class PaginationTests {
         return collection
     }
 
-    private val byInt = sort<LargeTestModel> { it.int.ascending() }
+    private val byInt = listOf(LargeTestModel.int.ascending())
 
     private suspend fun Table<LargeTestModel>.page(skip: Int, limit: Int) =
         find(Condition.Always, byInt, skip = skip, limit = limit).toList().map { it.int }
@@ -93,7 +93,7 @@ abstract class PaginationTests {
         val collection = seeded("pag_desc")
         val page = collection.find(
             Condition.Always,
-            sort { it.int.descending() },
+            listOf(LargeTestModel.int.descending()),
             skip = 2,
             limit = 3,
         ).toList().map { it.int }
@@ -118,7 +118,7 @@ abstract class PaginationTests {
         val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("pag_tiebreak"))
         // Two groups of five sharing `int`, so only `long` can order within a group.
         collection.insert((1..10).map { LargeTestModel(int = if (it <= 5) 1 else 2, long = it.toLong()) })
-        val order = sort<LargeTestModel> { it.int.ascending(); it.long.ascending() }
+        val order = listOf(LargeTestModel.int.ascending(), LargeTestModel.long.ascending())
 
         val all = collection.find(Condition.Always, order).toList().map { it.long }
         assertEquals((1L..10L).toList(), all)

@@ -210,7 +210,7 @@ abstract class ScaleAndBoundaryTests {
         // A driver that round-trips extremes but compares them as unsigned would fail here.
         assertEquals(
             listOf(Int.MIN_VALUE, 0, Int.MAX_VALUE),
-            collection.find(Condition.Always, sort { it.int.ascending() }).toList().map { it.int },
+            collection.find(Condition.Always, listOf(LargeTestModel.int.ascending())).toList().map { it.int },
         )
         assertEquals(1, collection.count(Condition { it.int lt 0 }))
     }

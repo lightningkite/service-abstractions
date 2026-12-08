@@ -22,12 +22,12 @@ abstract class ModificationTests() {
         val updated = collection.updateOne(
             condition = Condition.Always,
             modification = LargeTestModel.boolean assign true,
-            orderBy = sort { it.int.descending() }
+            orderBy = listOf(LargeTestModel.int.descending())
         )
         assertEquals(max, updated.new!!.int)
         val deleted = collection.deleteOne(
             condition = Condition.Always,
-            orderBy = sort { it.int.descending() }
+            orderBy = listOf(LargeTestModel.int.descending())
         )
         assertEquals(max, deleted!!.int)
         assertEquals(collection.count(), max - 1)
@@ -42,14 +42,14 @@ abstract class ModificationTests() {
         assertEquals(true, collection.updateOneIgnoringResult(
             condition = Condition.Always,
             modification = LargeTestModel.boolean assign true,
-            orderBy = sort { it.int.descending() }
+            orderBy = listOf(LargeTestModel.int.descending())
         ))
         // Exactly one row, and it must be the one the sort selected.
         assertEquals(listOf(max), collection.find(Condition { it.boolean eq true }).toList().map { it.int })
 
         assertEquals(true, collection.deleteOneIgnoringOld(
             condition = Condition.Always,
-            orderBy = sort { it.int.descending() }
+            orderBy = listOf(LargeTestModel.int.descending())
         ))
         assertEquals(max - 1, collection.count())
         assertEquals(null, collection.findOne(Condition { it.int eq max }))

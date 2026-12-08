@@ -117,7 +117,7 @@ abstract class SingleRowOperationTests {
         val collection = seeded("srot_replaceOne_cardinality")
         val before = collection.all()
         val target = before.single { it.int == ROWS }
-        collection.replaceOne(Condition.Always, target.copy(string = REPLACED), sort { it.int.descending() })
+        collection.replaceOne(Condition.Always, target.copy(string = REPLACED), listOf(LargeTestModel.int.descending()))
         collection.assertOnlyTargetReplaced(before, target)
     }
 
@@ -130,7 +130,7 @@ abstract class SingleRowOperationTests {
             collection.replaceOneIgnoringResult(
                 Condition.Always,
                 target.copy(string = REPLACED),
-                sort { it.int.descending() },
+                listOf(LargeTestModel.int.descending()),
             )
         )
         collection.assertOnlyTargetReplaced(before, target)
@@ -158,7 +158,7 @@ abstract class SingleRowOperationTests {
     @Test
     fun updateOne_orderByDescendingPicksLast() = runTest {
         val collection = seeded("srot_updateOne_desc")
-        val change = collection.updateOne(Condition.Always, mark, sort { it.int.descending() })
+        val change = collection.updateOne(Condition.Always, mark, listOf(LargeTestModel.int.descending()))
         assertEquals(ROWS, change.old?.int)
         assertEquals(ROWS, collection.assertOneMarked().int)
     }
@@ -166,7 +166,7 @@ abstract class SingleRowOperationTests {
     @Test
     fun updateOne_orderByAscendingPicksFirst() = runTest {
         val collection = seeded("srot_updateOne_asc")
-        val change = collection.updateOne(Condition.Always, mark, sort { it.int.ascending() })
+        val change = collection.updateOne(Condition.Always, mark, listOf(LargeTestModel.int.ascending()))
         assertEquals(1, change.old?.int)
         assertEquals(1, collection.assertOneMarked().int)
     }
@@ -174,7 +174,7 @@ abstract class SingleRowOperationTests {
     @Test
     fun updateOneIgnoringResult_honorsOrderBy() = runTest {
         val collection = seeded("srot_updateOneIgnoring_desc")
-        assertTrue(collection.updateOneIgnoringResult(Condition.Always, mark, sort { it.int.descending() }))
+        assertTrue(collection.updateOneIgnoringResult(Condition.Always, mark, listOf(LargeTestModel.int.descending())))
         assertEquals(ROWS, collection.assertOneMarked().int)
     }
 
@@ -182,7 +182,7 @@ abstract class SingleRowOperationTests {
     fun deleteOne_honorsOrderBy() = runTest {
         val collection = seeded("srot_deleteOne_desc")
         val before = collection.all()
-        assertEquals(ROWS, collection.deleteOne(Condition.Always, sort { it.int.descending() })?.int)
+        assertEquals(ROWS, collection.deleteOne(Condition.Always, listOf(LargeTestModel.int.descending()))?.int)
         assertEquals(ROWS, collection.assertOneDeleted(before).int)
     }
 
@@ -190,7 +190,7 @@ abstract class SingleRowOperationTests {
     fun deleteOneIgnoringOld_honorsOrderBy() = runTest {
         val collection = seeded("srot_deleteOneIgnoring_desc")
         val before = collection.all()
-        assertTrue(collection.deleteOneIgnoringOld(Condition.Always, sort { it.int.descending() }))
+        assertTrue(collection.deleteOneIgnoringOld(Condition.Always, listOf(LargeTestModel.int.descending())))
         assertEquals(ROWS, collection.assertOneDeleted(before).int)
     }
 
@@ -202,7 +202,7 @@ abstract class SingleRowOperationTests {
         val change = collection.replaceOne(
             Condition.Always,
             target.copy(string = REPLACED),
-            sort { it.int.descending() },
+            listOf(LargeTestModel.int.descending()),
         )
         assertEquals(ROWS, change.old?.int)
         assertEquals(listOf(ROWS), collection.all().filter { it.string == REPLACED }.map { it.int })
@@ -216,7 +216,7 @@ abstract class SingleRowOperationTests {
             collection.replaceOneIgnoringResult(
                 Condition.Always,
                 target.copy(string = REPLACED),
-                sort { it.int.descending() },
+                listOf(LargeTestModel.int.descending()),
             )
         )
         assertEquals(listOf(ROWS), collection.all().filter { it.string == REPLACED }.map { it.int })
@@ -227,7 +227,7 @@ abstract class SingleRowOperationTests {
         val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("srot_updateOne_tiebreak"))
         // Every row shares `int`, so the second sort key is the only thing that can decide.
         collection.insert((1..ROWS).map { LargeTestModel(int = 7, long = it.toLong()) })
-        collection.updateOne(Condition.Always, mark, sort { it.int.ascending(); it.long.descending() })
+        collection.updateOne(Condition.Always, mark, listOf(LargeTestModel.int.ascending(), LargeTestModel.long.descending()))
         val marked = collection.all().filter { it.boolean }
         assertEquals(1, marked.size)
         assertEquals(ROWS.toLong(), marked.single().long)
@@ -240,7 +240,7 @@ abstract class SingleRowOperationTests {
     @Test
     fun updateOne_agreesWithIgnoringResultTwin() = runTest {
         val (a, b) = twins("srot_twin_update")
-        val order = sort<LargeTestModel> { it.long.descending() }
+        val order = listOf(LargeTestModel.long.descending())
         a.updateOne(Condition.Always, mark, order)
         b.updateOneIgnoringResult(Condition.Always, mark, order)
         assertEquals(a.assertOneMarked()._id, b.assertOneMarked()._id)
@@ -249,7 +249,7 @@ abstract class SingleRowOperationTests {
     @Test
     fun deleteOne_agreesWithIgnoringOldTwin() = runTest {
         val (a, b) = twins("srot_twin_delete")
-        val order = sort<LargeTestModel> { it.long.descending() }
+        val order = listOf(LargeTestModel.long.descending())
         val before = a.all()
         a.deleteOne(Condition.Always, order)
         b.deleteOneIgnoringOld(Condition.Always, order)
@@ -259,7 +259,7 @@ abstract class SingleRowOperationTests {
     @Test
     fun replaceOne_agreesWithIgnoringResultTwin() = runTest {
         val (a, b) = twins("srot_twin_replace")
-        val order = sort<LargeTestModel> { it.long.descending() }
+        val order = listOf(LargeTestModel.long.descending())
         val target = a.all().single { it.long == ROWS.toLong() }
         val replacement = target.copy(string = REPLACED)
         a.replaceOne(Condition.Always, replacement, order)
