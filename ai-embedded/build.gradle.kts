@@ -5,10 +5,10 @@ plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.ksp)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.androidKmpLibrary)
+    alias(libs.plugins.android.kmp.library)
     alias(libs.plugins.dokka)
     id("signing")
-    alias(libs.plugins.vanniktechMavenPublish)
+    alias(libs.plugins.vanniktech.maven.publish)
 }
 
 // LiteRT-LM's Apple library isn't published anywhere Gradle can fetch it, so apps link it (see README) and this build

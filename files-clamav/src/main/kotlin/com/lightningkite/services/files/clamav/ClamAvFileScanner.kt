@@ -84,8 +84,10 @@ import kotlin.time.TimeSource
  * @property context Service context
  * @property get Factory for creating a fresh ClamAV client (used on first use and after errors)
  * @property scanTimeout Maximum time to wait for a single [scan] call. The underlying clamd client
- * opens a plain blocking socket with no read timeout of its own, so an unresponsive daemon would
- * otherwise wedge the calling coroutine forever; a timeout is treated as a scan failure (fail-closed).
+ * uses a plain blocking socket that cancellation can't abort, and has no timeout unless one is passed
+ * to its constructor, so an unresponsive daemon would otherwise wedge the calling coroutine forever;
+ * a timeout is treated as a scan failure (fail-closed). Clients made by `get` should also be given a
+ * timeout (the `clamav://` settings use this one), so an abandoned call doesn't hold its thread forever.
  */
 public class ClamAvFileScanner(
     override val name: String,
@@ -103,6 +105,9 @@ public class ClamAvFileScanner(
     private fun invalidateClient() {
         cachedClient = null
     }
+
+    /** Runs client calls outside the calling coroutine, so a call that won't return can be abandoned. */
+    private val blockingCalls = CoroutineScope(Dispatchers.IO)
 
     public companion object {
 
@@ -133,11 +138,15 @@ public class ClamAvFileScanner(
                             ?.map { it.substringBefore('=') to it.substringAfter('=', "") }
                             ?.firstOrNull { it.first == "timeoutSeconds" }
                             ?.second?.toLongOrNull()
+                        val scanTimeout = timeoutSeconds?.seconds ?: 30.seconds
+                        // The client's own timeout bounds its connect and every read (0 = none).
+                        val clientTimeoutMillis = scanTimeout.inWholeMilliseconds
+                            .coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
                         ClamAvFileScanner(
                             name,
                             context,
-                            get = { ClamavClient(host, port, platform) },
-                            scanTimeout = timeoutSeconds?.seconds ?: 30.seconds,
+                            get = { ClamavClient(host, port, platform, clientTimeoutMillis) },
+                            scanTimeout = scanTimeout,
                         )
                     }
                     ?: throw IllegalStateException("Invalid ClamAV. It must follow the pattern: clamav://host[:port]/[UNIX or WINDOWS]")
@@ -152,27 +161,23 @@ public class ClamAvFileScanner(
 
         val result = file.get()?.use { item ->
             span.enrich(contentTypeKey to item.mediaType.toString())
+            val client = client()
+            val source = item.data.source()
+            // The clamav-client does its I/O on a plain blocking java.net.Socket, which neither a
+            // coroutine cancellation nor a thread interrupt can abort. So the call runs detached from
+            // this coroutine, and scan() only waits for it: withTimeout can always abandon the await,
+            // even when the call itself is stuck. An abandoned call keeps its IO thread until the
+            // client's own socket timeout (set from scanTimeout by the clamav:// settings) ends it.
+            val scanning = blockingCalls.async { client.scan(source.asInputStream()) }
             try {
-                withTimeout(scanTimeout) {
-                    // runInterruptible, not withContext: the clamav-client performs a *blocking*
-                    // SocketChannel read with no timeout of its own. withTimeout can only abandon a
-                    // coroutine at a cancellable suspension point, and a blocking read offers none — so
-                    // withContext(Dispatchers.IO) would leave scan() hanging forever despite the timeout
-                    // firing. runInterruptible interrupts the worker thread, and SocketChannel is an
-                    // InterruptibleChannel, so the read aborts with ClosedByInterruptException.
-                    item.data.source().let { source ->
-                        runInterruptible(Dispatchers.IO) {
-                            client().scan(source.asInputStream())
-                        }
-                    }
-                }
+                withTimeout(scanTimeout) { scanning.await() }
             } catch (e: Exception) {
+                scanning.cancel()
                 // Invalidate the cached client - clamd may still be mid-response on that connection.
                 invalidateClient()
-                // A timeout does NOT reliably surface as TimeoutCancellationException here: our interrupt
-                // aborts the blocking socket read with ClosedByInterruptException, which clamav-client
-                // catches and re-wraps as its own CommunicationException before cancellation can
-                // propagate. So the elapsed time, not the exception type, is what identifies a timeout.
+                // A timeout can also surface as the client's own socket timeout, wrapped in its
+                // CommunicationException, just as scanTimeout runs out. So the elapsed time, not only
+                // the exception type, identifies a timeout.
                 if (e is TimeoutCancellationException || startedAt.elapsedNow() >= scanTimeout) {
                     // Fail-closed: a scanner that can't be reached within the timeout must never be
                     // treated as "file is clean". FileScanException makes this an unambiguous scan

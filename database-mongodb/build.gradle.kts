@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.dokka)
     alias(libs.plugins.kotlin.serialization)
     id("signing")
-    alias(libs.plugins.vanniktechMavenPublish)
+    alias(libs.plugins.vanniktech.maven.publish)
 }
 
 dependencies {
