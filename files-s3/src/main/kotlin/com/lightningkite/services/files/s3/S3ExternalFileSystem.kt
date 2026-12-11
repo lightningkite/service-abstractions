@@ -641,6 +641,7 @@ public class S3ExternalFileSystem(
      * than overwriting. Browsers need the bucket's CORS rules to allow the `If-None-Match` request header.
      */
     override fun uploadRequest(path: ExternalPath, timeout: Duration): UploadRequest {
+        // TODO: Migrate to custom signing for major performance boost, infrequent enough to be low priority
         val presigned = signer.presignPutObject {
             it.signatureDuration(timeout.toJavaDuration())
             it.putObjectRequest {

@@ -209,13 +209,18 @@ public interface ExternalFileSystem : Service {
     public fun uploadUrl(path: ExternalPath, timeout: Duration): String
 
     /**
-     * A request a client can use to upload the file at [path], once: the backend refuses it if a file is
-     * already there, so the content cannot be replaced after it has been checked or stored.
+     * A request a client can use to upload the file at [path], once.
+     *
+     * Implementations must guarantee all of the following, because callers scan the uploaded file where it
+     * lies and then trust it:
+     * - the file appears only once its content is complete, along with its media type;
+     * - of any number of uploads through this request, including concurrent ones, exactly one lands;
+     * - once it has appeared, nothing done with the request can change it.
      *
      * The client must send exactly the [UploadRequest.method] and [UploadRequest.headers] given; the
      * backend may have signed them into the request.
      *
-     * @throws UnsupportedOperationException if this file system cannot enforce single creation.
+     * @throws UnsupportedOperationException if this file system cannot guarantee that.
      */
     public fun uploadRequest(path: ExternalPath, timeout: Duration): UploadRequest =
         throw UnsupportedOperationException("File system '$name' cannot issue single-use upload requests.")

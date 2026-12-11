@@ -347,14 +347,6 @@ public annotation class TextIndex(val fields: Array<String>)
 )
 public annotation class ExperimentalLightningServer(val explanation: String)
 
-@RequiresOptIn(level = RequiresOptIn.Level.ERROR)
-@MustBeDocumented
-@Retention(AnnotationRetention.BINARY)
-@Target(
-    AnnotationTarget.CONSTRUCTOR,
-    AnnotationTarget.FUNCTION,
-    AnnotationTarget.PROPERTY_SETTER,
-)
 /**
  * When a function or constructor is marked as [Unsafe] it means that it bypasses some invariant,
  * and it is the user or caller's responsibility to ensure the invariant is upheld.
@@ -372,4 +364,12 @@ public annotation class ExperimentalLightningServer(val explanation: String)
  * Code applying this annotation should explain exactly what invariant is that it breaks, and
  * what the caller must do to ensure the invariant is upheld in the docstring.
  * */
+@RequiresOptIn(level = RequiresOptIn.Level.ERROR)
+@MustBeDocumented
+@Retention(AnnotationRetention.BINARY)
+@Target(
+    AnnotationTarget.CONSTRUCTOR,
+    AnnotationTarget.FUNCTION,
+    AnnotationTarget.PROPERTY_SETTER,
+)
 public annotation class Unsafe(val invariant: String)

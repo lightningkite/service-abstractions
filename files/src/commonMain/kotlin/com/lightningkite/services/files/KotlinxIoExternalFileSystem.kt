@@ -24,6 +24,7 @@ import kotlinx.io.files.FileNotFoundException
 import kotlinx.io.files.Path
 import kotlin.time.Duration
 import kotlin.time.Instant
+import kotlin.uuid.Uuid
 
 /** Which storage backend served the operation. No OpenTelemetry semantic convention covers this. */
 internal val storageSystemKey: TelemetryKey.OfString = TelemetryKey.OfString("storage.system")
@@ -232,15 +233,45 @@ public class KotlinxIoExternalFileSystem(
      * @return null if [url] does not belong to this file system
      * @throws IllegalArgumentException if [url] is not a valid upload URL, or came from [uploadRequest]
      * and the file already exists
+     * @throws UnsupportedOperationException for an [uploadRequest] URL on a platform without hard links
      */
     public suspend fun acceptUpload(url: String, content: TypedData): ExternalFile? {
         val data = parseUploadData(url) ?: return null
-        val file = ExternalFile(this, parsePath(data.url.substringAfter(servedRoot)))
-        // Check-then-write, not atomic: two uploads racing to create the file can both land, but only
-        // before either finished, so nothing can have checked or stored the file yet. Once one starts
-        // writing, the file exists and every later upload is refused.
-        require(!data.createOnly || file.head() == null) { "A file already exists at $file; this upload may only create it." }
-        file.put(content)
+        val path = parsePath(data.url.substringAfter(servedRoot))
+        val file = ExternalFile(this, path)
+        if (!data.createOnly) {
+            file.put(content)
+            return file
+        }
+
+        // An uploadRequest promises the file appears complete and only one upload ever lands, so a scan
+        // of it sees what stays. Both parts are staged first, then the content-type sidecar claims the
+        // name with a hard link - atomic, and refusing an existing name, so exactly one upload wins - and
+        // the data appears whole in one rename. Until then the file does not exist (head reads the data).
+        val target = kfileFor(path)
+        val typeFile = contentTypeFileFor(path)
+        val incoming = rootKFile.then(metadataDirectory, "incoming").also { it.createDirectories() }
+        val id = Uuid.random()
+        val stagedType = incoming.then("$id.contenttype")
+        val stagedData = incoming.then("$id.data")
+        try {
+            stagedType.writeString(content.mediaType.toString())
+            stagedData.sink().use { content.data.write(it) }
+            typeFile.parent?.createDirectories()
+            target.parent?.createDirectories()
+            require(createHardLink(typeFile.path, stagedType.path)) {
+                "A file already exists at $file; this upload may only create it."
+            }
+            if (target.exists()) {
+                // Data with no sidecar, written by something other than this file system. Give the name back.
+                typeFile.delete()
+                throw IllegalArgumentException("A file already exists at $file; this upload may only create it.")
+            }
+            stagedData.atomicMove(target)
+        } finally {
+            stagedType.delete()
+            stagedData.delete()
+        }
         return file
     }
 
