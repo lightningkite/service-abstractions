@@ -172,7 +172,7 @@ public open class InMemoryTable<Model : Any>(
 
     private fun snapshotFor(condition: Condition<Model>, orderBy: List<SortPart<Model>>): Iterable<Model> {
         val seq = candidatesFor(condition).filter { condition(it) }
-        return orderBy.comparator?.let { c -> seq.sortedWith(c).toList() } ?: seq.toList()
+        return orderBy.comparatorOrNull()?.let { c -> seq.sortedWith(c).toList() } ?: seq.toList()
     }
 
     override suspend fun find(

@@ -2473,7 +2473,7 @@ abstract class ConditionTests() {
         collection.insertOne(lower)
         collection.insertOne(higher)
         collection.insertOne(allOut)
-        val condition = Condition<LargeTestModel> { it.list.all { it lt 4 } }
+        val condition = LargeTestModel.list.all(Condition.LessThan(4))
         val results = collection.find(condition).toList()
         assertContains(results, lower)
         assertTrue(allOut !in results)
@@ -2511,7 +2511,7 @@ abstract class ConditionTests() {
         collection.insertOne(oneLower)
         collection.insertOne(allLower)
 
-        val condition = Condition<LargeTestModel> { it.listEmbedded.all { it.value2 gt 5 } }
+        val condition = LargeTestModel.listEmbedded.all(ClassUsedForEmbedding.value2 gt 5)
         val results = collection.find(condition.simplify()).toList()
 
         assertContains(results, allHigher, "Should find the document where all elements are > 5")
@@ -2551,11 +2551,11 @@ abstract class ConditionTests() {
         collection.insertOne(oneDifferent)
         collection.insertOne(allDifferent)
 
-        val condition = Condition<LargeTestModel> { it.listEmbedded.all { it.value2 eq 5 and (it.value1 eq "one") } }
+        val condition = LargeTestModel.listEmbedded.all((ClassUsedForEmbedding.value2 eq 5) and (ClassUsedForEmbedding.value1 eq "one"))
         val predicate: (LargeTestModel) -> Boolean = { it.listEmbedded.all { it.value2 == 5 && it.value1 == "one" } }
 
         val results = collection.find(condition.simplify()).toList()
-        val expected = manualList.filter({ predicate(it) }).sortedBy { it._id }
+        val expected = manualList.filter(predicate).sortedBy { it._id }
 
         assertEquals(expected, results.sortedBy { it._id })
 
@@ -2609,9 +2609,7 @@ abstract class ConditionTests() {
         collection.insertOne(wrongString)
         collection.insertOne(bothWrong)
 
-        val condition = Condition<LargeTestModel> {
-            it.listEmbedded.all { (it.value2 eq 5) and (it.value1 eq "one") }
-        }
+        val condition = LargeTestModel.listEmbedded.all((ClassUsedForEmbedding.value2 eq 5) and (ClassUsedForEmbedding.value1 eq "one"))
 
         val results = collection.find(condition).toList()
 
@@ -2658,7 +2656,7 @@ abstract class ConditionTests() {
         collection.insertOne(lower)
         collection.insertOne(higher)
         collection.insertOne(allOut)
-        val condition = Condition<LargeTestModel> { it.list.any { it lt 4 } }
+        val condition = LargeTestModel.list.any(Lens<Int>() lt 4)
         val results = collection.find(condition).toList()
         assertContains(results, lower)
         assertContains(results, higher)
@@ -2682,12 +2680,12 @@ abstract class ConditionTests() {
             )
         )
         collection.insert(listOf(item1, item2))
-        var condition = Condition<LargeTestModel> { it.listEmbedded.any { it.value1 eq "five" } }
+        var condition: Condition<LargeTestModel> = LargeTestModel.listEmbedded.any(ClassUsedForEmbedding.value1 eq "five")
         var results = collection.find(condition).toList()
         assertEquals(1, results.size)
         assertEquals(item2, results.first())
 
-        condition = Condition<LargeTestModel> { it.listEmbedded.any { it.value2 lt 2 } }
+        condition = LargeTestModel.listEmbedded.any(ClassUsedForEmbedding.value2 lt 2)
         results = collection.find(condition).toList()
         assertEquals(1, results.size)
         assertEquals(item1, results.first())
@@ -2703,7 +2701,7 @@ abstract class ConditionTests() {
         collection.insertOne(lower)
         collection.insertOne(higher)
         collection.insertOne(allOut)
-        val condition = Condition<LargeTestModel> { it.set.all { it lt 4 } }
+        val condition = LargeTestModel.set.all(Lens<Int>() lt 4)
         val results = collection.find(condition).toList()
         assertContains(results, lower)
         assertTrue(allOut !in results)
@@ -2721,7 +2719,7 @@ abstract class ConditionTests() {
         collection.insertOne(lower)
         collection.insertOne(higher)
         collection.insertOne(allOut)
-        val condition = Condition<LargeTestModel> { it.set.any { it lt 4 } }
+        val condition = LargeTestModel.set.any(Lens<Int>() lt 4)
         val results = collection.find(condition).toList()
         assertContains(results, lower)
         assertContains(results, higher)
@@ -2745,12 +2743,12 @@ abstract class ConditionTests() {
             )
         )
         collection.insert(listOf(item1, item2))
-        var condition = Condition<LargeTestModel> { it.setEmbedded.any { it.value1 eq "five" } }
+        var condition: Condition<LargeTestModel> = LargeTestModel.setEmbedded.any(ClassUsedForEmbedding.value1 eq "five")
         var results = collection.find(condition).toList()
         assertEquals(1, results.size)
         assertEquals(item2, results.first())
 
-        condition = Condition<LargeTestModel> { it.setEmbedded.any { it.value2 lt 2 } }
+        condition = LargeTestModel.setEmbedded.any(ClassUsedForEmbedding.value2 lt 2)
         results = collection.find(condition).toList()
         assertEquals(1, results.size)
         assertEquals(item1, results.first())
@@ -3207,7 +3205,7 @@ abstract class ConditionTests() {
         assertMatchesInMemory(
             "NullableInListTestModel_test_notNull_inListElement_any",
             nullableInList,
-            Condition { it.items.any { it.embed1.notNull.value2 neq 1 } }
+            NullableInListTestModel.items.any(EmbeddedNullable.embed1.notNull.value2 neq 1)
         )
     }
 
@@ -3216,7 +3214,7 @@ abstract class ConditionTests() {
         assertMatchesInMemory(
             "NullableInListTestModel_test_notNull_inListElement_all",
             nullableInList,
-            Condition { it.items.all { it.embed1.notNull.value2 neq 1 } }
+            NullableInListTestModel.items.all(EmbeddedNullable.embed1.notNull.value2 neq 1)
         )
     }
 
@@ -3236,7 +3234,7 @@ abstract class ConditionTests() {
         assertMatchesInMemory(
             "NullableIntsTestModel_test_notNull_listElement_any_gt",
             nullableIntElements,
-            Condition { it.ints.any { it.notNull gt 1 } }
+            NullableIntsTestModel.ints.any(Lens<Int?>().notNull gt 1)
         )
     }
 
@@ -3245,7 +3243,7 @@ abstract class ConditionTests() {
         assertMatchesInMemory(
             "NullableIntsTestModel_test_notNull_listElement_any_neq",
             nullableIntElements,
-            Condition { it.ints.any { it.notNull neq 1 } }
+            NullableIntsTestModel.ints.any(Lens<Int?>().notNull neq 1)
         )
     }
 
@@ -3254,7 +3252,7 @@ abstract class ConditionTests() {
         assertMatchesInMemory(
             "NullableIntsTestModel_test_notNull_listElement_all_neq",
             nullableIntElements,
-            Condition { it.ints.all { it.notNull neq 1 } }
+            NullableIntsTestModel.ints.all(Lens<Int?>().notNull neq 1)
         )
     }
 
@@ -3263,7 +3261,7 @@ abstract class ConditionTests() {
         assertMatchesInMemory(
             "NullableEmbedsTestModel_test_notNull_listElement_any_field_neq",
             nullableEmbedElements,
-            Condition { it.embeds.any { it.notNull.value2 neq 1 } }
+            NullableEmbedsTestModel.embeds.any(Lens<ClassUsedForEmbedding?>().notNull.value2 neq 1)
         )
     }
 
@@ -3272,7 +3270,7 @@ abstract class ConditionTests() {
         assertMatchesInMemory(
             "NullableEmbedsTestModel_test_notNull_listElement_all_field_neq",
             nullableEmbedElements,
-            Condition { it.embeds.all { it.notNull.value2 neq 1 } }
+            NullableEmbedsTestModel.embeds.all(Lens<ClassUsedForEmbedding?>().notNull.value2 neq 1)
         )
     }
 
@@ -3294,7 +3292,7 @@ abstract class ConditionTests() {
         assertMatchesInMemory(
             "NullableIntsTestModel_test_notNull_listWithNullElements_any_neq",
             nullableListOfNullables,
-            Condition { it.intsNullable.notNull.any { it neq 5 } }
+            NullableIntsTestModel.intsNullable.notNull.any(Lens<Int?>() neq 5)
         )
     }
 
@@ -3303,7 +3301,7 @@ abstract class ConditionTests() {
         assertMatchesInMemory(
             "NullableIntsTestModel_test_notNull_listWithNullElements_all_neq",
             nullableListOfNullables,
-            Condition { it.intsNullable.notNull.all { it neq 5 } }
+            NullableIntsTestModel.intsNullable.notNull.all(Lens<Int?>() neq 5)
         )
     }
 }

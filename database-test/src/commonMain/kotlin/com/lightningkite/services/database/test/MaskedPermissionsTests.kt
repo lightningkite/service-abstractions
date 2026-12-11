@@ -50,11 +50,11 @@ abstract class MaskedPermissionsTests {
         assertEquals(0, table.count(Condition { it.embedded.value2 eq 99 }))
         assertEquals(0, table.count(Condition { it.embedded eq ClassUsedForEmbedding("secret", 99) }))
         assertEquals(0, table.count(Condition { it.embeddedNullable.notNull.value1 eq "secret" }))
-        assertEquals(0, table.count(Condition { it.list.any { it eq 7 } }))
-        assertEquals(0, table.count(Condition { it.set.any { it eq 7 } }))
-        assertEquals(0, table.count(Condition { it.listEmbedded.any { it.value2 eq 99 } }))
+        assertEquals(0, table.count(LargeTestModel.list.any(Lens<Int>() eq 7)))
+        assertEquals(0, table.count(LargeTestModel.set.any(Lens<Int>() eq 7)))
+        assertEquals(0, table.count(LargeTestModel.listEmbedded.any(ClassUsedForEmbedding.value2 eq 99)))
         assertEquals(0, table.find(Condition { it.embedded.value2 eq 99 }).toList().size)
-        assertEquals(mapOf(), table.groupCount(Condition { it.list.any { it eq 7 } }, Lens<LargeTestModel>().byte))
+        assertEquals(mapOf(), table.groupCount(LargeTestModel.list.any(Lens<Int>() eq 7), Lens<LargeTestModel>().byte))
     }
 
     @Test

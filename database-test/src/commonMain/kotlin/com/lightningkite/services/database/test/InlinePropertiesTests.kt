@@ -62,7 +62,7 @@ abstract class InlinePropertiesTests {
         assertEquals(matching, collection.get(matching._id))
         assertEquals(notMatching, collection.get(notMatching._id))
         assertEquals(setOf(matching), collection.find(Condition { it.set.eq(matching.set) }).toSet())
-        assertEquals(setOf(matching), collection.find(Condition { it.set.any { it.value.eq("1") } }).toSet())
+        assertEquals(setOf(matching), collection.find(ValueClassContainingTest.set.any(Lens<ValueClass>().value eq "1")).toSet())
     }
 
     // modification tets
@@ -447,7 +447,7 @@ abstract class InlinePropertiesTests {
         val manualList = listOf(matching, notMatching)
         collection.insertOne(matching)
         collection.insertOne(notMatching)
-        val condition = Condition<ValueClassContainingTest> { it.set.all { it.value.contains("a") } }
+        val condition = ValueClassContainingTest.set.all(Lens<ValueClass>().value contains "a")
         val results = collection.find(condition).toList()
         assertContains(results, matching)
         assertTrue(notMatching !in results)
@@ -462,7 +462,7 @@ abstract class InlinePropertiesTests {
         val manualList = listOf(matching, notMatching)
         collection.insertOne(matching)
         collection.insertOne(notMatching)
-        val condition = Condition<ExtendedValueClassTest> { it.list.any { it.value eq "match" } }
+        val condition = ExtendedValueClassTest.list.any(Lens<ValueClass>().value eq "match")
         val results = collection.find(condition).toList()
         assertContains(results, matching)
         assertTrue(notMatching !in results)
@@ -477,7 +477,7 @@ abstract class InlinePropertiesTests {
         val manualList = listOf(matching, notMatching)
         collection.insertOne(matching)
         collection.insertOne(notMatching)
-        val condition = Condition<ExtendedValueClassTest> { it.list.all { it.value.contains("a") } }
+        val condition = ExtendedValueClassTest.list.all(Lens<ValueClass>().value contains "a")
         val results = collection.find(condition).toList()
         assertContains(results, matching)
         assertTrue(notMatching !in results)

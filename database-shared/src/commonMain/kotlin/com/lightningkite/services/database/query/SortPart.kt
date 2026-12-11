@@ -1,4 +1,5 @@
 @file:Suppress("PackageDirectoryMismatch")
+
 package com.lightningkite.services.database
 
 import com.lightningkite.services.database.optics.*
@@ -52,22 +53,36 @@ public data class SortPart<T>(
     }
 }
 
-/** Orders items the same way a [Database] must; see [SortPart] for the rules it implements. */
-public val <T> List<SortPart<T>>.comparator: Comparator<T>?
-    get() {
-        if (this.isEmpty()) return null
-        return Comparator { a, b ->
-            for (part in this) {
-                if (part.ignoreCase && part.field.coerceToOptic().serializer.descriptor.kind == PrimitiveKind.STRING) {
-                    val aString = part.field.get(a) as String
-                    val bString = part.field.get(b) as String
-                    val result = aString.compareTo(bString, true)
-                    if (result != 0) return@Comparator if (part.ascending) result else -result
-                } else {
-                    val result = compareValues(part.field.get(a) as? Comparable<*>, part.field.get(b) as? Comparable<*>)
-                    if (result != 0) return@Comparator if (part.ascending) result else -result
-                }
+/** Creates a [Comparator] comparing by each [SortPart] in this list in descending priority. Returns `null` if the list is empty. */
+public fun <T> List<SortPart<T>>.comparatorOrNull(): Comparator<T>? {
+    if (this.isEmpty()) return null
+    return Comparator { a, b ->
+        for (part in this) {
+            if (part.ignoreCase && part.field.coerceToOptic().serializer.descriptor.kind == PrimitiveKind.STRING) {
+                val aString = part.field.get(a) as String
+                val bString = part.field.get(b) as String
+                val result = aString.compareTo(bString, ignoreCase = true)
+                if (result != 0) return@Comparator if (part.ascending) result else -result
+            } else {
+                val result = compareValues(part.field.get(a) as? Comparable<*>, part.field.get(b) as? Comparable<*>)
+                if (result != 0) return@Comparator if (part.ascending) result else -result
             }
-            return@Comparator 0
         }
+        return@Comparator 0
     }
+}
+
+/**
+ * Creates a [Comparator] comparing by each [SortPart] in this list in descending priority.
+ *
+ * This variant throws if the list is empty. To create a comparator without throwing
+ * see [comparatorOrNull].
+ *
+ * @throws IllegalArgumentException if the list is empty
+ * */
+public fun <T> List<SortPart<T>>.comparator(): Comparator<T> =
+    comparatorOrNull() ?: throw IllegalArgumentException("An empty sort list cannot create a comparator because it has nothing to compare by.")
+
+@Deprecated("Use function syntax instead", ReplaceWith("comparatorOrNull()", "com.lightningkite.services.database.comparatorOrNull"))
+public val <T> List<SortPart<T>>.comparator: Comparator<T>?
+    get() = comparatorOrNull()

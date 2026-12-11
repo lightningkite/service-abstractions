@@ -3,6 +3,7 @@ package com.lightningkite.services.database.test
 import com.lightningkite.services.database.optics.*
 
 import com.lightningkite.services.database.*
+import com.lightningkite.services.database.comparatorOrNull
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -165,7 +166,7 @@ abstract class SealedPathTests {
                 SealedPathTestModel(shapes = listOf(Shape.Empty)),
                 SealedPathTestModel(shapes = listOf()),
             ),
-            Condition { it.shapes.all { it.asCircle.radius neq 1 } }
+            SealedPathTestModel.shapes.all(Shape.asCircle.radius neq 1)
         )
     }
 
@@ -187,7 +188,7 @@ abstract class SealedPathTests {
                 SealedPathTestModel(shapes = listOf(Shape.Square(3), Shape.Circle(1))),
                 SealedPathTestModel(shapes = listOf()),
             ),
-            Condition { it.shapes.any { it.asCircle.radius eq 3 } }
+            SealedPathTestModel.shapes.any(Shape.asCircle.radius eq 3)
         )
     }
 
@@ -200,7 +201,7 @@ abstract class SealedPathTests {
                 SealedPathTestModel(shapes = listOf(Shape.Square(3), Shape.Circle(1))),
                 SealedPathTestModel(shapes = listOf()),
             ),
-            Condition { it.shapes.all { it isType Shape.Circle.serializer() } }
+            SealedPathTestModel.shapes.all(Lens<Shape>() isType Shape.Circle.serializer())
         )
     }
 
@@ -259,7 +260,7 @@ abstract class SealedPathTests {
                 SealedPathTestModel(payments = listOf(CashPayment(20), Payment.Card(10))),
                 SealedPathTestModel(payments = listOf()),
             ),
-            Condition { it.payments.any { it.asCard.amount eq 20 } }
+            SealedPathTestModel.payments.any(Payment.asCard.amount eq 20)
         )
     }
 
@@ -277,7 +278,7 @@ abstract class SealedPathTests {
         val collection = database.prepare(DatabaseTableDefinition<SealedPathTestModel>("SealedPathTestModel_$name"))
         collection.insert(items)
         val fullOrder = orderBy + SortPart(Lens<SealedPathTestModel>()._id)
-        val expected = items.filter { condition(it) }.sortedWith(fullOrder.comparator!!)
+        val expected = items.filter { condition(it) }.sortedWith(fullOrder.comparatorOrNull()!!)
         assertEquals(expected, collection.find(condition, orderBy = fullOrder).toList())
     }
 
@@ -336,7 +337,7 @@ abstract class SealedPathTests {
         val orderBy = listOf(SortPart(Lens<SealedPathTestModel>().payment.asCard.amount, ascending = false))
         val modification = SealedPathTestModel.payment.asCard.last4 assign "9999"
         val condition = Condition<SealedPathTestModel> { it.payment isType Payment.Card.serializer() }
-        val target = items.filter { condition(it) }.sortedWith(orderBy.comparator!!).first()
+        val target = items.filter { condition(it) }.sortedWith(orderBy.comparatorOrNull()!!).first()
         val change = collection.updateOne(condition, modification, orderBy)
         assertEquals(target, change.old)
         assertEquals(modification(target), collection.get(target._id))
@@ -350,7 +351,7 @@ abstract class SealedPathTests {
         // CashPayment(30) has the largest amount, but the condition leaves only Cards to sort.
         val orderBy = listOf(SortPart(Lens<SealedPathTestModel>().payment.asCard.amount, ascending = false))
         val condition = Condition<SealedPathTestModel> { it.payment isType Payment.Card.serializer() }
-        val target = items.filter { condition(it) }.sortedWith(orderBy.comparator!!).first()
+        val target = items.filter { condition(it) }.sortedWith(orderBy.comparatorOrNull()!!).first()
         assertEquals(target, collection.deleteOne(condition, orderBy))
         assertEquals(null, collection.get(target._id))
     }

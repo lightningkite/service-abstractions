@@ -1,6 +1,7 @@
 package com.lightningkite.services.database.test
 
 import com.lightningkite.services.database.*
+import com.lightningkite.services.database.comparatorOrNull
 import com.lightningkite.services.database.optics.*
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -143,7 +144,7 @@ abstract class SealedLensTests {
                 SealedLensTestModel(notifications = listOf(Notification.Email("welcome", 1), Notification.Push("promo", 1))),
                 SealedLensTestModel(notifications = listOf()),
             ),
-            Condition { it.notifications.any { it.title eq "promo" } }
+            SealedLensTestModel.notifications.any(Lens<Notification>().title eq "promo")
         )
     }
 
@@ -156,7 +157,7 @@ abstract class SealedLensTests {
                 SealedLensTestModel(notifications = listOf(Notification.Email("c", 1), Notification.Push("d", 3))),
                 SealedLensTestModel(notifications = listOf()),
             ),
-            Condition { it.notifications.all { it.priority gte 2 } }
+            SealedLensTestModel.notifications.all(Lens<Notification>().priority gte 2)
         )
     }
 
@@ -173,7 +174,7 @@ abstract class SealedLensTests {
         collection.insert(items)
         // `_id` breaks ties so the order is fully defined.
         val fullOrder = orderBy + SortPart(Lens<SealedLensTestModel>()._id)
-        val expected = items.sortedWith(fullOrder.comparator!!)
+        val expected = items.sortedWith(fullOrder.comparatorOrNull()!!)
         assertEquals(expected, collection.find(Condition.Always, orderBy = fullOrder).toList())
     }
 
