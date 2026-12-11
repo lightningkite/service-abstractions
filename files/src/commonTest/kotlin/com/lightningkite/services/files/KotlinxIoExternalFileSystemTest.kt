@@ -33,8 +33,46 @@ class KotlinxIoExternalFileSystemTest : FileSystemTests() {
     )
 
     @Test
+    override fun testSingleUseUpload() { /*not hosted; see the acceptUpload tests below*/
+    }
+
+    @Test
     fun uploadUrl() {
         println(kfileSystem.root.then("test.txt").uploadUrl(1.minutes))
+    }
+
+    @Test
+    fun uploadRequestCreatesOnlyOnce() = runTest {
+        val file = kfileSystem.root.then("single-use", "${kotlin.random.Random.nextLong()}.txt")
+        val request = file.uploadRequest(1.minutes)
+        assertEquals("PUT", request.method)
+        kfileSystem.acceptUpload(request.url, TypedData(Data.Text("first"), MediaType.Text.Plain))
+        assertFailsWith<IllegalArgumentException> {
+            kfileSystem.acceptUpload(request.url, TypedData(Data.Text("second"), MediaType.Text.Plain))
+        }
+        assertEquals("first", file.get()!!.data.text())
+        file.delete()
+    }
+
+    /** Stripping the flag must break the signature, not turn the request into a reusable upload URL. */
+    @Test
+    fun uploadRequestFlagCannotBeStripped() = runTest {
+        val file = kfileSystem.root.then("single-use", "${kotlin.random.Random.nextLong()}.txt")
+        val stripped = file.uploadRequest(1.minutes).url.replace("&createOnly=true", "")
+        assertFailsWith<IllegalArgumentException> {
+            kfileSystem.acceptUpload(stripped, TypedData(Data.Text("x"), MediaType.Text.Plain))
+        }
+    }
+
+    /** URLs from [ExternalFileSystem.uploadUrl] keep working as they always have, overwrites included. */
+    @Test
+    fun legacyUploadUrlsStillOverwrite() = runTest {
+        val file = kfileSystem.root.then("single-use", "${kotlin.random.Random.nextLong()}.txt")
+        val url = file.uploadUrl(1.minutes)
+        kfileSystem.acceptUpload(url, TypedData(Data.Text("first"), MediaType.Text.Plain))
+        kfileSystem.acceptUpload(url, TypedData(Data.Text("second"), MediaType.Text.Plain))
+        assertEquals("second", file.get()!!.data.text())
+        file.delete()
     }
 
     /**

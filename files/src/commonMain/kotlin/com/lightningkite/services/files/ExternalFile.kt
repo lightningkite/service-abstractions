@@ -72,6 +72,9 @@ public data class ExternalFile(public val fileSystem: ExternalFileSystem, public
      */
     public fun uploadUrl(timeout: Duration): String = fileSystem.uploadUrl(path, timeout)
 
+    /** A request that can create this file once; see [ExternalFileSystem.uploadRequest]. */
+    public fun uploadRequest(timeout: Duration): UploadRequest = fileSystem.uploadRequest(path, timeout)
+
     /**
      * The canonical, backend-agnostic reference for this file: `sf://<file system name>/<path>`.
      *

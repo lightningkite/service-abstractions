@@ -284,4 +284,17 @@ abstract class OperationsTests() {
         })
         collection().find(Condition(true)).collect { println(it) }
     }
+
+    @Test
+    fun test_compoundUpsert() = runTest {
+        suspend fun collection() = database.prepare(DatabaseTableDefinition<CompoundKeyTestModel>("test_compoundUpsert"))
+        val key = CompoundTestKey("A", "B")
+        // The shape a permission on part of the key gives an upsert by id.
+        val condition = Condition<CompoundKeyTestModel> { it._id.eq(key) and it._id.first.eq("A") }
+        val inserted = CompoundKeyTestModel(key, value = 1)
+        assertEquals(EntryChange(null, inserted), collection().upsertOne(condition, Modification.Assign(inserted), inserted))
+        val updated = CompoundKeyTestModel(key, value = 2)
+        assertEquals(EntryChange(inserted, updated), collection().upsertOne(condition, Modification.Assign(updated), updated))
+        assertEquals(updated, collection().get(key))
+    }
 }

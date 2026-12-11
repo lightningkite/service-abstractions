@@ -426,7 +426,7 @@ public class MongoTable<Model : Any>(
         return telemetryTrace("upsertOne") {
             access {
                 // TODO: Ugly hack for handling weird upserts
-                if (m.upsert(model, serializer, bson)) {
+                if (m.upsert(filter, model, serializer, bson)) {
                     findOneAndUpdate(filter, m.document, m.findOneAndUpdateOptions())
                         ?.let { bson.parse(serializer, it) }?.let { EntryChange(it, modification(it)) }
                         ?: EntryChange(null, model)
@@ -473,7 +473,7 @@ public class MongoTable<Model : Any>(
         return telemetryTrace("upsertOneIgnoringResult") {
             access {
                 // TODO: Ugly hack for handling weird upserts
-                if (m.upsert(model, serializer, bson = bson)) {
+                if (m.upsert(filter, model, serializer, bson)) {
                     updateOne(filter, m.document, m.options).matchedCount > 0
                 } else {
                     if (updateOne(

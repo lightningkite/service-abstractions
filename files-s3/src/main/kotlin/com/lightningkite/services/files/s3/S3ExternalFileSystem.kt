@@ -8,6 +8,7 @@ import com.lightningkite.services.files.ExternalFile
 import com.lightningkite.services.files.ExternalFileSystem
 import com.lightningkite.services.files.ExternalPath
 import com.lightningkite.services.files.FileInfo
+import com.lightningkite.services.files.UploadRequest
 import com.lightningkite.services.get
 import com.lightningkite.services.kfile.temporary
 import com.lightningkite.services.http.client as sharedClient
@@ -631,6 +632,31 @@ public class S3ExternalFileSystem(
         finalHasher.doFinal(hashHolder, 0)
         val regeneratedSig = hashHolder.toHex()
         return "${encodedUrl(unixPath)}?$preHeaders&X-Amz-Signature=$regeneratedSig"
+    }
+
+    /**
+     * A presigned PUT carrying `If-None-Match: *`, so S3 refuses it with 412 once the object exists.
+     *
+     * The header is among the signed headers, so a client that drops it fails the signature check rather
+     * than overwriting. Browsers need the bucket's CORS rules to allow the `If-None-Match` request header.
+     */
+    override fun uploadRequest(path: ExternalPath, timeout: Duration): UploadRequest {
+        val presigned = signer.presignPutObject {
+            it.signatureDuration(timeout.toJavaDuration())
+            it.putObjectRequest {
+                it.bucket(bucket)
+                it.key(unixPathOf(path))
+                it.ifNoneMatch("*")
+            }
+        }
+        return UploadRequest(
+            method = presigned.httpRequest().method().name,
+            url = presigned.url().toString(),
+            // Clients set Host from the URL, and browsers refuse to let a page set it.
+            headers = presigned.signedHeaders()
+                .filterKeys { !it.equals("host", ignoreCase = true) }
+                .mapValues { it.value.joinToString(",") },
+        )
     }
 
     /**

@@ -93,8 +93,14 @@ public class KotlinxIoExternalFileSystem(
      * @param url The base URL (without query parameters)
      * @param expires When the signed URL expires
      * @param upload Whether this URL permits uploads (true) or only reads (false)
+     * @param createOnly Whether an upload may only create the file, not replace it; see [uploadRequest]
      */
-    internal data class DataToSign(val url: String, val expires: Instant, val upload: Boolean) {
+    internal data class DataToSign(
+        val url: String,
+        val expires: Instant,
+        val upload: Boolean,
+        val createOnly: Boolean = false,
+    ) {
         /**
          * Parses a signed URL string back into DataToSign components.
          */
@@ -102,11 +108,14 @@ public class KotlinxIoExternalFileSystem(
             url = urlWithQuery.substringBefore("?"),
             expires = urlWithQuery.substringAfter("?expires=", "0").takeWhile { it.isDigit() }.toLong()
                 .let { Instant.fromEpochMilliseconds(it) },
-            upload = urlWithQuery.contains("&upload=true")
+            upload = urlWithQuery.contains("&upload=true"),
+            createOnly = urlWithQuery.contains("&createOnly=true"),
         )
 
         override fun toString(): String =
-            "$url?expires=${expires.toEpochMilliseconds()}" + if (upload) "&upload=true" else ""
+            "$url?expires=${expires.toEpochMilliseconds()}" +
+                (if (upload) "&upload=true" else "") +
+                (if (createOnly) "&createOnly=true" else "")
     }
 
     /**
@@ -133,8 +142,11 @@ public class KotlinxIoExternalFileSystem(
      * The served URL for [path], with the path in [ExternalPath]'s conservative form so that it is
      * URL-safe without any further encoding. [parsePath] reverses it.
      */
-    private fun url(path: ExternalPath): String =
-        serveUrl.removeSuffix("/") + '/' + path.toString()
+    private fun url(path: ExternalPath): String = servedRoot + path.toString()
+
+    /** [serveUrl] with exactly one trailing slash, whether or not it was configured with one. */
+    private val servedRoot: String = serveUrl.removeSuffix("/") + '/'
+
 
     override fun signUrl(path: ExternalPath, timeout: Duration?): String {
         val u = url(path)
@@ -145,6 +157,13 @@ public class KotlinxIoExternalFileSystem(
 
     override fun uploadUrl(path: ExternalPath, timeout: Duration): String =
         DataToSign(url(path), context.clock.now().plus(timeout), true).signed()
+
+    /** Served by whatever accepts this file system's uploads, which must go through [acceptUpload]. */
+    override fun uploadRequest(path: ExternalPath, timeout: Duration): UploadRequest = UploadRequest(
+        method = "PUT",
+        url = DataToSign(url(path), context.clock.now().plus(timeout), upload = true, createOnly = true).signed(),
+        headers = emptyMap(),
+    )
 
     /**
      * Parses a serveUrl-based absolute URL stored by the pre-canonical version, which wrote path
@@ -178,9 +197,9 @@ public class KotlinxIoExternalFileSystem(
             if (context.clock.now() > data.expires) throw IllegalArgumentException("URL has expired for $url")
             if (!data.url.startsWith(serveUrl)) throw IllegalArgumentException("URL does not match this file system")
             if (data.upload) throw IllegalArgumentException("URL is for upload, not read")
-            ExternalFile(this, parsePath(data.url.substringAfter(serveUrl)))
+            ExternalFile(this, parsePath(data.url.substringAfter(servedRoot)))
         } else
-            ExternalFile(this, parsePath(url.substringBefore('?').substringAfter(serveUrl)))
+            ExternalFile(this, parsePath(url.substringBefore('?').substringAfter(servedRoot)))
     }
 
     /**
@@ -192,7 +211,10 @@ public class KotlinxIoExternalFileSystem(
      * @throws IllegalArgumentException if signature verification fails, URL has expired,
      *         URL doesn't match this file system, or URL is for read (not upload)
      */
-    public fun parseUploadUrl(url: String): ExternalFile? {
+    public fun parseUploadUrl(url: String): ExternalFile? =
+        parseUploadData(url)?.let { ExternalFile(this, parsePath(it.url.substringAfter(servedRoot))) }
+
+    private fun parseUploadData(url: String): DataToSign? {
         if (!url.startsWith(serveUrl)) return null
         val data = DataToSign(url.substringBeforeLast("&"))
         val signature = url.substringAfterLast("&", "").substringAfter('=')
@@ -200,7 +222,26 @@ public class KotlinxIoExternalFileSystem(
         if (context.clock.now() > data.expires) throw IllegalArgumentException("URL has expired for $url")
         if (!data.url.startsWith(serveUrl)) throw IllegalArgumentException("URL does not match this file system")
         if (!data.upload) throw IllegalArgumentException("URL is for read, not upload")
-        return ExternalFile(this, parsePath(data.url.substringAfter(serveUrl)))
+        return data
+    }
+
+    /**
+     * Stores [content] at the file a signed upload URL names, enforcing everything the URL was signed
+     * with. Whatever serves this file system's uploads must write through this rather than [put].
+     *
+     * @return null if [url] does not belong to this file system
+     * @throws IllegalArgumentException if [url] is not a valid upload URL, or came from [uploadRequest]
+     * and the file already exists
+     */
+    public suspend fun acceptUpload(url: String, content: TypedData): ExternalFile? {
+        val data = parseUploadData(url) ?: return null
+        val file = ExternalFile(this, parsePath(data.url.substringAfter(servedRoot)))
+        // Check-then-write, not atomic: two uploads racing to create the file can both land, but only
+        // before either finished, so nothing can have checked or stored the file yet. Once one starts
+        // writing, the file exists and every later upload is refused.
+        require(!data.createOnly || file.head() == null) { "A file already exists at $file; this upload may only create it." }
+        file.put(content)
+        return file
     }
 
     /** Reads a served path, which [url] wrote in [ExternalPath]'s conservative form. */
