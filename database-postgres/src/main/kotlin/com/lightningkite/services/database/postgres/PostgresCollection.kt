@@ -362,6 +362,25 @@ public class PostgresCollection<T : Any>(
         count > 0
     }
 
+    override suspend fun updateEachIgnoringResult(updates: List<Pair<Condition<T>, Modification<T>>>): Int = traced(
+        operation = "updateEachIgnoringResult"
+    ) { span ->
+        // Claude: one transaction saves a round trip per update, but holds every row lock until the end.
+        val count = t {
+            updates.count { (condition, modification) ->
+                table.updateReturningOld(
+                    where = { condition(condition, serializer, table, format).asOp() },
+                    limit = 1,
+                    body = {
+                        it.modification(modification, serializer, table, format)
+                    }
+                ).count() > 0
+            }
+        }
+        span.enrich(TelemetryAttributes { put(com.lightningkite.services.database.Database.TelemetryKeys.updated, count.toLong()) })
+        count
+    }
+
     override suspend fun updateMany(condition: Condition<T>, modification: Modification<T>): CollectionChanges<T> =
         traced(
             operation = "updateMany"

@@ -336,6 +336,22 @@ public interface Table<Model : Any> {
     ): Int
 
     /**
+     * Applies each modification in [updates] to the first row its condition matches, as
+     * [updateOneIgnoringResult] would, letting backends send them all together instead of one round trip each.
+     *
+     * Not atomic as a whole — only each individual row is. If one update fails, earlier ones may
+     * already be applied. See the atomicity section on [Table].
+     *
+     * Wrappers that change how [updateOneIgnoringResult] behaves must override this too, since
+     * interface delegation (`by`) would otherwise skip them.
+     *
+     * @return The number of updates that matched a row.
+     */
+    public suspend fun updateEachIgnoringResult(
+        updates: List<Pair<Condition<Model>, Modification<Model>>>,
+    ): Int = updates.count { (condition, modification) -> updateOneIgnoringResult(condition, modification) }
+
+    /**
      * Deletes a single item from the collection.
      * @return The item removed from the collection.
      */

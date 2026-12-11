@@ -59,6 +59,20 @@ public suspend fun <Model : HasId<ID>, ID : Comparable<ID>>
 }
 
 /**
+ * Applies each modification in [updates] to the row with its id, sending them together where the backend allows.
+ *
+ * Ids with no row are skipped. See [Table.updateEachIgnoringResult].
+ *
+ * @return The number of rows that were found and updated.
+ */
+public suspend fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.updateEachByIdIgnoringResult(
+    updates: Map<ID, Modification<Model>>,
+): Int {
+    val id = serializer._id()
+    return updateEachIgnoringResult(updates.map { (key, modification) -> Condition.OnField(id, Condition.Equal(key)) to modification })
+}
+
+/**
  * Will update a single instance of *Model* using the _id field to determine which to update.
  * @param id The id of the object you want to update.
  * @param modification The modification describing how you which to update the instance.

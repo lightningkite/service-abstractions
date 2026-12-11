@@ -187,6 +187,9 @@ public open class ModelPermissionsTable<Model : Any>(
         )
     }
 
+    override suspend fun updateEachIgnoringResult(updates: List<Pair<Condition<Model>, Modification<Model>>>): Int =
+        wraps.updateEachIgnoringResult(updates.map { (condition, modification) -> writeCondition(condition, modification) to modification })
+
     override suspend fun updateManyIgnoringResult(condition: Condition<Model>, modification: Modification<Model>): Int {
         return wraps.updateManyIgnoringResult(writeCondition(condition, modification), modification)
     }

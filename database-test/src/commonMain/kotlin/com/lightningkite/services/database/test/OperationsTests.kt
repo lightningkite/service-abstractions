@@ -23,6 +23,20 @@ abstract class OperationsTests() {
     }
 
     @Test
+    fun test_updateEachById() = runTest {
+        val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("test_updateEachById"))
+        val items = (0..4).map { LargeTestModel(int = it) }
+        collection.insert(items)
+        val missing = LargeTestModel()
+        val updated = collection.updateEachByIdIgnoringResult(
+            items.associate { it._id to (LargeTestModel.int assign it.int * 10) } + (missing._id to (LargeTestModel.int assign -1))
+        )
+        assertEquals(items.size, updated)
+        assertEquals(items.map { it.int * 10 }, items.map { collection.get(it._id)!!.int })
+        assertEquals(0, collection.updateEachByIdIgnoringResult(mapOf()))
+    }
+
+    @Test
     fun test_partials() = runTest {
         val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("test_partials"))
         var m = LargeTestModel(int = 42)

@@ -157,6 +157,11 @@ public open class DelayedTable<Model : Any>(
         return wraps.updateMany(condition, modification)
     }
 
+    override suspend fun updateEachIgnoringResult(updates: List<Pair<Condition<Model>, Modification<Model>>>): Int {
+        doDelay()
+        return wraps.updateEachIgnoringResult(updates)
+    }
+
     override suspend fun updateManyIgnoringResult(condition: Condition<Model>, modification: Modification<Model>): Int {
         doDelay()
         return wraps.updateManyIgnoringResult(condition, modification)

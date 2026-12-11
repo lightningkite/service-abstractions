@@ -545,6 +545,25 @@ public class MongoTable<Model : Any>(
         }
     }
 
+    override suspend fun updateEachIgnoringResult(updates: List<Pair<Condition<Model>, Modification<Model>>>): Int {
+        val writes = updates.mapNotNull { (condition, modification) ->
+            val cs = condition.simplify()
+            val simplifiedModification = modification.simplify()
+            if (cs is Condition.Never || simplifiedModification.isNothing) return@mapNotNull null
+            val m = simplifiedModification.bson(
+                serializer,
+                bson = bson,
+                overlappingArrayFilters = supportsOverlappingArrayFilters
+            )
+            UpdateOneModel<BsonDocument>(cs.bson(serializer, bson = bson).andCheck(m.check), m.document, m.options)
+        }
+        // Claude: bulkWrite rejects an empty list.
+        if (writes.isEmpty()) return 0
+        return telemetryTrace("updateEachIgnoringResult") {
+            access { bulkWrite(writes).matchedCount }
+        }
+    }
+
     override suspend fun updateMany(
         condition: Condition<Model>,
         modification: Modification<Model>,

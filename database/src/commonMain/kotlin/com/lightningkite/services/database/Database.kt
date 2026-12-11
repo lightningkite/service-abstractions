@@ -330,6 +330,10 @@ public class PrepareFirstTable<MODEL : Any>(
         return prepare.await().updateMany(condition, modification)
     }
 
+    override suspend fun updateEachIgnoringResult(updates: List<Pair<Condition<MODEL>, Modification<MODEL>>>): Int {
+        return prepare.await().updateEachIgnoringResult(updates)
+    }
+
     override suspend fun updateManyIgnoringResult(
         condition: Condition<MODEL>,
         modification: Modification<MODEL>

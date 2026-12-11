@@ -115,6 +115,9 @@ public fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.postChange(
         orderBy: List<SortPart<Model>>,
     ): Boolean = updateOne(condition, modification, orderBy).new != null
 
+    override suspend fun updateEachIgnoringResult(updates: List<Pair<Condition<Model>, Modification<Model>>>): Int =
+        updates.count { (condition, modification) -> updateOneIgnoringResult(condition, modification) }
+
     override suspend fun updateManyIgnoringResult(condition: Condition<Model>, modification: Modification<Model>): Int =
         updateMany(condition, modification).changes.size
 }
@@ -185,6 +188,9 @@ public fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.postNewValue(
         orderBy: List<SortPart<Model>>,
     ): Boolean = updateOne(condition, modification, orderBy).new != null
 
+    override suspend fun updateEachIgnoringResult(updates: List<Pair<Condition<Model>, Modification<Model>>>): Int =
+        updates.count { (condition, modification) -> updateOneIgnoringResult(condition, modification) }
+
     override suspend fun updateManyIgnoringResult(condition: Condition<Model>, modification: Modification<Model>): Int =
         updateMany(condition, modification).changes.size
 }
@@ -249,6 +255,9 @@ public fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.postRawChanges(
         modification: Modification<Model>,
         orderBy: List<SortPart<Model>>,
     ): Boolean = updateOne(condition, modification, orderBy).new != null
+
+    override suspend fun updateEachIgnoringResult(updates: List<Pair<Condition<Model>, Modification<Model>>>): Int =
+        updates.count { (condition, modification) -> updateOneIgnoringResult(condition, modification) }
 
     override suspend fun updateManyIgnoringResult(
         condition: Condition<Model>,
@@ -344,6 +353,10 @@ public fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.withChangeListe
             modification,
             orderBy
         ).new != null
+
+    override suspend fun updateEachIgnoringResult(updates: List<Pair<Condition<Model>, Modification<Model>>>): Int =
+        if (changeListeners.isEmpty()) wraps.updateEachIgnoringResult(updates)
+        else updates.count { (condition, modification) -> updateOneIgnoringResult(condition, modification) }
 
     override suspend fun updateManyIgnoringResult(
         condition: Condition<Model>,
@@ -455,6 +468,9 @@ public fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.withChangeListe
             modification,
             orderBy
         ).new != null
+
+    override suspend fun updateEachIgnoringResult(updates: List<Pair<Condition<Model>, Modification<Model>>>): Int =
+        updates.count { (condition, modification) -> updateOneIgnoringResult(condition, modification) }
 
     override suspend fun updateManyIgnoringResult(
         condition: Condition<Model>,
@@ -603,6 +619,9 @@ public inline fun <Model : Any> Table<Model>.interceptModification(crossinline i
             modification: Modification<Model>,
         ): CollectionChanges<Model> = wraps.updateMany(condition, interceptor(modification))
 
+        override suspend fun updateEachIgnoringResult(updates: List<Pair<Condition<Model>, Modification<Model>>>): Int =
+            wraps.updateEachIgnoringResult(updates.map { (condition, modification) -> condition to interceptor(modification) })
+
         override suspend fun updateManyIgnoringResult(
             condition: Condition<Model>,
             modification: Modification<Model>,
@@ -673,6 +692,9 @@ public inline fun <Model : Any> Table<Model>.interceptChange(crossinline interce
             condition: Condition<Model>,
             modification: Modification<Model>,
         ): CollectionChanges<Model> = wraps.updateMany(condition, interceptor(modification))
+
+        override suspend fun updateEachIgnoringResult(updates: List<Pair<Condition<Model>, Modification<Model>>>): Int =
+            wraps.updateEachIgnoringResult(updates.map { (condition, modification) -> condition to interceptor(modification) })
 
         override suspend fun updateManyIgnoringResult(
             condition: Condition<Model>,
@@ -795,6 +817,9 @@ public inline fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.intercep
             }
             return CollectionChanges(all)
         }
+
+        override suspend fun updateEachIgnoringResult(updates: List<Pair<Condition<Model>, Modification<Model>>>): Int =
+            updates.count { (condition, modification) -> updateOneIgnoringResult(condition, modification) }
 
         override suspend fun updateManyIgnoringResult(
             condition: Condition<Model>,

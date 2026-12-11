@@ -433,6 +433,16 @@ public class SqliteTable<T : Any> internal constructor(
         }
     }
 
+    override suspend fun updateEachIgnoringResult(updates: List<Pair<Condition<T>, Modification<T>>>): Int = traced("updateEachIgnoringResult") {
+        write {
+            updates.count { (condition, modification) ->
+                val id = matchingIds(condition, limit = 1).firstOrNull() ?: return@count false
+                modify(modification, listOf(id))
+                true
+            }
+        }
+    }
+
     override suspend fun updateMany(condition: Condition<T>, modification: Modification<T>): CollectionChanges<T> = traced("updateMany") {
         write {
             val olds = matching(condition)
