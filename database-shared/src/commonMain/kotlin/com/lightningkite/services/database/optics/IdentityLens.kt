@@ -20,5 +20,7 @@ public class IdentityLens<T>(override val serializer: KSerializer<T>) : Lens<T, 
     override fun hashCode(): Int = serializer.descriptor.hashCode()
 }
 
+public fun <T> Lens(serializer: KSerializer<T>): Lens<T, T> = IdentityLens(serializer)
+
 /** Returns an [IdentityLens] on [T]. */
 public inline fun <reified T> Lens(): Lens<T, T> = IdentityLens(serializerOrContextual<T>())

@@ -7,6 +7,7 @@ import com.lightningkite.services.database.optics.*
 
 import com.lightningkite.services.data.Queryable
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.jvm.JvmInline
@@ -127,6 +128,19 @@ class GeneratedPropertyTests {
         val enc = Json.encodeToString(serializer, value)
         val dec = Json.decodeFromString(serializer, enc)
         assertEquals(value, dec)
+    }
+
+    @Test
+    fun genericCompanionField() {
+        val field = DualTypeParamTestModel.y(Uuid.serializer(), Int.serializer())
+        val model = DualTypeParamTestModel(Uuid.random(), 1, "title", "body", null, "other")
+        assertEquals("y", field.name)
+        assertEquals(1, field.get(model))
+        assertEquals(2, field.set(model, 2).y)
+        assertEquals(1, DualTypeParamTestModel.y<Uuid, Int>().get(model))
+        assertEquals(6, DualTypeParamTestModel.fields<Uuid, Int>().size)
+        val serializer = DualTypeParamTestModel.serializer(Uuid.serializer(), Int.serializer())
+        assertEquals(field, Lens(serializer).y)
     }
 
     @Test

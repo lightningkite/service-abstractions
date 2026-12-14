@@ -230,6 +230,85 @@ public annotation class Description(val text: String)
 @Target(AnnotationTarget.CLASS)
 public annotation class GenerateDataClassPaths
 
+/**
+ * Makes this class serializable and generates a data Lenses for each of its properties, for use in database
+ * conditions, modifications and sorts.
+ *
+ * `@Queryable` implies `@Serializable`, so the class needs no separate serialization annotation. The
+ * `database-processor` KSP plugin generates `User.Companion.email` as a `Field` and `email` extensions on optics and
+ * lenses of `User`, so fields can be chained, as in `User.address.city`.
+ *
+ * ```kotlin
+ * @Queryable
+ * data class User(val email: String, val age: Int)
+ *
+ * userTable.find(User.age gte 18)
+ * ```
+ *
+ * ## Supported declarations
+ *
+ * Classes must be data classes, including sealed variants. Conditions such as `eq` and `inside` compare values with
+ * `==`, which a plain class implements as identity, so they never match a value that was decoded or copied.
+ *
+ * - **Data class**: a field on the companion, an optic extension and a lens extension per property, plus a list of
+ *   every field.
+ *   ```kotlin
+ *   @Queryable
+ *   data class User(val email: String)
+ *
+ *   // Generated:
+ *   val User.Companion.email: Field<User, String>
+ *   val <ROOT> Optic<ROOT, User>.email: Optic<ROOT, String>
+ *   val <ROOT> Lens<ROOT, User>.email: Lens<ROOT, String>
+ *   val User.Companion.fields: Array<Field<User, *>>
+ *   ```
+ * - **Value class**: the same as a data class, with each generated property marked `@InlineProperty`, so
+ *   `Email.raw.isInline == true`.
+ *   ```kotlin
+ *   @Queryable
+ *   @JvmInline
+ *   value class Email(val raw: String)
+ *
+ *   // Generated:
+ *   @InlineProperty val Email.Companion.raw: Field<Email, String>
+ *   @InlineProperty val <ROOT> Optic<ROOT, Email>.raw: Optic<ROOT, String>
+ *   @InlineProperty val <ROOT> Lens<ROOT, Email>.raw: Lens<ROOT, String>
+ *   val Email.Companion.fields: Array<Field<Email, *>>
+ *   ```
+ * - **Generic data class**: the companion can't hold a field without knowing `T`, so it gets functions instead. Each
+ *   takes the type arguments' serializers or infers them from reified type arguments.
+ *   ```kotlin
+ *   @Queryable
+ *   data class Box<T>(val value: T)
+ *
+ *   // Generated:
+ *   fun <T> Box.Companion.value(t: KSerializer<T>): Field<Box<T>, T>
+ *   inline fun <reified T> Box.Companion.value(): Field<Box<T>, T>
+ *   val <ROOT, T> Optic<ROOT, Box<T>>.value: Optic<ROOT, T>
+ *   val <ROOT, T> Lens<ROOT, Box<T>>.value: Lens<ROOT, T>
+ *   fun <T> Box.Companion.fields(t: KSerializer<T>): Array<Field<Box<T>, *>>
+ *   inline fun <reified T> Box.Companion.fields(): Array<Field<Box<T>, *>>
+ *   ```
+ * - **Sealed class or interface**: a lens for each abstract property every variant serializes with the same type,
+ *   and an `as` optic for each `@Queryable` variant.
+ *   ```kotlin
+ *   @Queryable
+ *   sealed interface Pet { val name: String }
+ *
+ *   @Queryable
+ *   data class Dog(override val name: String) : Pet
+ *
+ *   // Generated for Pet:
+ *   fun <T : Pet> Pet.Companion.name(): Lens<T, String>
+ *   val <ROOT, T : Pet> Optic<ROOT, T>.name: Optic<ROOT, String>
+ *   val <ROOT, T : Pet> Lens<ROOT, T>.name: Lens<ROOT, String>
+ *   val Pet.Companion.asDog: Optic<Pet, Dog>
+ *   val <ROOT> Optic<ROOT, Pet>.asDog: Optic<ROOT, Dog>
+ *   ```
+ * - **Generic sealed class or interface**: nothing is generated, and generic variants of a sealed type get no `as`
+ *   optic.
+ * - **Enum class or object**: nothing is generated. The annotation only makes it serializable.
+ */
 @OptIn(ExperimentalSerializationApi::class)
 @Retention(AnnotationRetention.BINARY)
 @Target(AnnotationTarget.CLASS)
