@@ -7,6 +7,9 @@ import com.lightningkite.services.database.handle
 import com.lightningkite.services.database.variantShortName
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
+import kotlin.jvm.JvmInline
+import kotlin.reflect.KType
+import kotlin.reflect.typeOf
 
 public class OpticOfType<A, B, VARIANT : B>(
     public val wraps: Optic<A, B>,
@@ -66,5 +69,6 @@ public class OpticOfType<A, B, VARIANT : B>(
 public fun <A, B, VARIANT : B> Optic<A, B>.asType(serializer: KSerializer<VARIANT>): Optic<A, VARIANT> =
     OpticOfType(this, serializer)
 
+@Deprecated("This syntax never really worked, you had to specify 3 types, which defeats the point")
 public inline fun <A, B, reified VARIANT : B> Optic<A, B>.asType(): Optic<A, VARIANT> =
     OpticOfType(this, serializer())

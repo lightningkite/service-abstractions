@@ -199,7 +199,7 @@ class TableGenerator(
             val simpleName: String = classReference.replace('.', '_')
 
             if (declaration.typeParameters.isNotEmpty()) {
-                appendLine("// Skipped $classReference: generic sealed types are not supported")
+                writeGenericSealedVariants(declaration)
             } else {
                 appendPathDeprecation("Lens<$classReference>()", "com.lightningkite.services.database.optics.Lens")
                 appendLine("public val $classReference.Companion.path: IdentityLens<$classReference> get() = IdentityLens($classReference.serializer())")
@@ -232,6 +232,61 @@ class TableGenerator(
             appendLine("/*" + e.stackTraceToString() + "*/")
         }
     }
+
+    /**
+     * Writes an `as` optic for each variant of a generic sealed type. Shared properties are not generated, since each
+     * variant's type parameters would have to be mapped onto the sealed type's.
+     */
+    private fun TabAppendable.writeGenericSealedVariants(declaration: KSClassDeclaration) {
+        val classReference = declaration.safeLocalReference()
+        val simpleName = classReference.replace('.', '_')
+        for (variant in declaration.sealedOptions().distinct().filter { it.needsDcp() }) {
+            val propName = "as${variant.simpleName.asString()}"
+            // Claude: the receiver is the supertype as the variant wrote it, so `Ok<T> : Result<T>` gets `Optic<ROOT, Result<T>>.asOk`.
+            val supertype = variant.superTypes.firstOrNull { it.resolve().declaration == declaration }
+            val typeParameterNames = variant.typeParameters.map { it.name.asString() }
+            if (supertype == null) {
+                appendLine("// Skipped $classReference.$propName: variants of a generic sealed type must extend it directly")
+                continue
+            }
+            if (!supertype.resolve().typeParameterNames().containsAll(typeParameterNames)) {
+                appendLine("// Skipped $classReference.$propName: every type parameter of the variant must appear in its supertype")
+                continue
+            }
+            // Claude: a variant of `Result<out T>` that passes `Nothing` is a `Result<T>` for every T, so T stays free.
+            val freeTypeParameters = ArrayList<String>()
+            val receiverArguments = supertype.resolve().arguments.mapIndexed { index, argument ->
+                val type = argument.type!!.resolve()
+                val parameter = declaration.typeParameters[index]
+                if (parameter.variance == Variance.COVARIANT && type.isNothing()) {
+                    var name = parameter.name.asString()
+                    while (name in typeParameterNames || freeTypeParameters.any { it.startsWith("$name:") }) name += "_"
+                    freeTypeParameters += "$name: ${parameter.bounds.firstOrNull()?.toKotlin() ?: "Any?"}"
+                    name
+                } else type.toKotlin()
+            }
+            val receiver = "$classReference<${receiverArguments.joinToString()}>"
+            val variantReference = variant.safeLocalReference() +
+                    (typeParameterNames.takeUnless { it.isEmpty() }?.joinToString(", ", "<", ">") ?: "")
+            val typeParameters = variant.typeParameters.map {
+                it.name.asString() + ": " + (it.bounds.firstOrNull()?.toKotlin() ?: "Any?")
+            } + freeTypeParameters
+            // Claude: the variant's serializer comes from the receiver's, which already carries the type arguments.
+            appendLine("@get:JvmName(\"path${simpleName}_$propName\") public val <${(listOf("ROOT") + typeParameters).joinToString()}> Optic<ROOT, $receiver>.$propName: Optic<ROOT, $variantReference> get() = asType(serializer.serializableOptions!!.first { it.name == \"${variant.serialName()}\" }.serializer as KSerializer<$variantReference>)")
+            if (typeParameters.isEmpty()) {
+                appendLine("public val $classReference.Companion.$propName: Optic<$receiver, $variantReference> get() = IdentityLens(serializerOrContextual<$receiver>()).$propName")
+            } else {
+                appendLine("public inline fun <${typeParameters.joinToString { "reified $it" }}> $classReference.Companion.$propName(): Optic<$receiver, $variantReference> = IdentityLens(serializerOrContextual<$receiver>()).$propName")
+            }
+        }
+    }
+
+    private fun KSType.isNothing(): Boolean =
+        !isMarkedNullable && declaration.qualifiedName?.asString() == "kotlin.Nothing"
+
+    private fun KSType.typeParameterNames(): Set<String> =
+        (declaration as? KSTypeParameter)?.let { setOf(it.name.asString()) }
+            ?: arguments.flatMapTo(HashSet()) { it.type?.resolve()?.typeParameterNames() ?: emptySet() }
 
     /**
      * The abstract properties of the sealed interface that every serializable variant has as a serialized field of

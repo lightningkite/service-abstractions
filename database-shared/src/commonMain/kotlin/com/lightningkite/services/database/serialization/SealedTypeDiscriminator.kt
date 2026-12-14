@@ -6,12 +6,53 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.serializer
-import kotlin.jvm.JvmInline
+import kotlinx.serialization.InternalSerializationApi
+import kotlinx.serialization.internal.GeneratedSerializer
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
-@Serializable
-@JvmInline
-public value class SealedTypeDiscriminator<T> private constructor(public val serialName: String) {
-    public constructor(serializer: KSerializer<T>) : this(serializer.descriptor.serialName)
+/**
+ * Identifies one variant of a sealed type by its [serialName], the type name kotlinx.serialization stores for it.
+ *
+ * Variants are identified regardless of their type arguments, so discriminators for `Ok<Int>` and `Ok<String>` are
+ * equal. [typeArgumentCount] is the number of type parameters the variant's class declares.
+ *
+ * It serializes as a string: [serialName] when [typeArgumentCount] is `0`, otherwise `"<serialName>#<count>"`.
+ */
+@Serializable(SealedTypeDiscriminator.Serializer::class)
+public data class SealedTypeDiscriminator<T>(
+    public val serialName: String,
+    public val typeArgumentCount: Int = 0,
+) {
+    @OptIn(InternalSerializationApi::class)
+    public constructor(serializer: KSerializer<T>) : this(
+        serializer.descriptor.serialName,
+        (serializer as? GeneratedSerializer<*>)?.typeParametersSerializers()?.size ?: 0,
+    )
+
+    /** Serializes a [SealedTypeDiscriminator] as a string, in the same form as before generic variants were supported. */
+    public class Serializer<T>(@Suppress("UNUSED_PARAMETER") typeSerializer: KSerializer<T>) :
+        KSerializer<SealedTypeDiscriminator<T>> {
+        override val descriptor: SerialDescriptor =
+            PrimitiveSerialDescriptor("com.lightningkite.services.database.SealedTypeDiscriminator", PrimitiveKind.STRING)
+
+        override fun serialize(encoder: Encoder, value: SealedTypeDiscriminator<T>) {
+            encoder.encodeString(
+                if (value.typeArgumentCount == 0) value.serialName
+                else "${value.serialName}#${value.typeArgumentCount}"
+            )
+        }
+
+        override fun deserialize(decoder: Decoder): SealedTypeDiscriminator<T> {
+            val text = decoder.decodeString()
+            val count = text.substringAfterLast('#', "").toIntOrNull()
+                ?: return SealedTypeDiscriminator(text, 0)
+            return SealedTypeDiscriminator(text.substringBeforeLast('#'), count)
+        }
+    }
 }
 
 /**
@@ -23,15 +64,18 @@ public value class SealedTypeDiscriminator<T> private constructor(public val ser
 internal fun <T, V : T> KSerializer<T>.variantShortName(discriminator: SealedTypeDiscriminator<V>): String? =
     discriminator.serialName.removePrefix(descriptor.serialName + ".").takeIf { it != discriminator.serialName }
 
+
 @OptIn(ExperimentalSerializationApi::class)
 internal fun <T, V : T> SealedTypeDiscriminator<V>.matches(value: T): Boolean {
-    return value != null && try {
-        val ser = serializer(value::class, listOf(), false)
-        ser.descriptor.serialName == serialName
-    }
-    catch (e: SerializationException) {
-        println("WARN! SealedTypeDiscriminator could not find a serializer for $value to determine if the type matched '$serialName'")
-        e.printStackTrace()
+    if (value == null) return false
+    // Claude: kotlinx needs exactly as many type argument serializers as the class has, but any will do for reading its
+    // serial name. A class with a different count can't be this variant, and kotlinx throws for it.
+    val typeArguments = List(typeArgumentCount) { SerializationRegistry.GenericPlaceholderSerializer(serialName, it) }
+    return try {
+        serializer(value::class, typeArguments, false).descriptor.serialName == serialName
+    } catch (_: SerializationException) {
+        false
+    } catch (_: IndexOutOfBoundsException) {
         false
     }
 }

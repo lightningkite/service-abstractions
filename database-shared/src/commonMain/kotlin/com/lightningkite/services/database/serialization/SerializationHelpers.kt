@@ -314,6 +314,9 @@ internal fun KSerializer<*>.typeParametersSerializersOrNull2(): Array<KSerialize
             ?: (this as? AnyOpticSerializer<*>)?.root?.let { arrayOf(it) }
     }
 
+    // Claude: a sealed serializer doesn't expose its type arguments, but its variants' serializers carry them.
+    is PolymorphicKind.SEALED -> serializableOptions?.map { it.serializer }?.toTypedArray()
+
     else -> null
 }
 
