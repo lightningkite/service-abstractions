@@ -13,7 +13,6 @@ import kotlinx.serialization.serializer
 import kotlin.js.JsName
 import kotlin.jvm.JvmName
 
-@Deprecated("Build the condition directly from an optic, e.g. `User.path.age gt 18`; combine with Condition.And/Or.")
 public inline fun <reified T> Condition(setup: (Lens<T, T>) -> Condition<T>): Condition<T> =
     setup(IdentityLens(serializerOrContextual()))
 

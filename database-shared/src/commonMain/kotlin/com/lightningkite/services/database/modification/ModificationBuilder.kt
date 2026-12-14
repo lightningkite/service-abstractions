@@ -80,14 +80,12 @@ public fun <K, T> Optic<K, Set<T>>.updateWhere(
 ): Modification<K> =
     mapModification(Modification.SetPerElement(condition, modification))
 
-@Deprecated("Build the modification directly from an optic, e.g. `User.path.age assign 25`; combine with modificationOf(...).")
 public inline fun <reified T> Modification(setup: ModificationBuilder<T>.(Lens<T, T>) -> Unit): Modification<T> {
     return ModificationBuilder<T>().apply {
         setup(this, Lens())
     }.build()
 }
 
-@Deprecated("Build the modification directly from an optic, e.g. `User.path.age assign 25`; combine with modificationOf(...).")
 public inline fun <T> Modification(
     path: Optic<T, T>,
     setup: ModificationBuilder<T>.(Optic<T, T>) -> Unit,

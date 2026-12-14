@@ -33,7 +33,6 @@ public fun <K, E : Enum<E>> Optic<K, E>.ascending(): SortPart<K> = SortPart(this
 @JvmName("enumDescending")
 public fun <K, E : Enum<E>> Optic<K, E>.descending(): SortPart<K> = SortPart(this, ascending = false)
 
-@Deprecated("Build the sort directly from optics, e.g. `listOf(User.age.descending(), User.name.ascending())`.")
 public inline fun <reified T> sort(setup: SortBuilder<T>.(Lens<T, T>) -> Unit): List<SortPart<T>> {
     return SortBuilder<T>().apply {
         setup(this, Lens())
