@@ -1,4 +1,5 @@
 @file:Suppress("PackageDirectoryMismatch")
+@file:MustUseReturnValues
 package com.lightningkite.services.database
 
 import com.lightningkite.services.database.optics.*
@@ -72,15 +73,29 @@ public fun <K> Optic<K, GeoCoordinate>.distanceBetween(
 public fun <K> Optic<K, String>.contains(value: String, ignoreCase: Boolean): Condition<K> =
     mapCondition(Condition.StringContains(value, ignoreCase = ignoreCase))
 
+/** Returns a [Condition] that matches when every element of this collection matches [condition]; an empty collection always matches. */
+@JsName("xOpticCollectionAllOf")
+@JvmName("collectionAllOf")
+public fun <K, C : Collection<T>, T> Optic<K, C>.all(condition: Condition<T>): Condition<K> =
+    mapCondition(Condition.CollectionAllElements(condition))
+
+/** Returns a [Condition] that matches when at least one element of this collection matches [condition]; an empty collection never matches. */
+@JsName("xOpticCollectionAnyOf")
+@JvmName("collectionAnyOf")
+public fun <K, C : Collection<T>, T> Optic<K, C>.any(condition: Condition<T>): Condition<K> =
+    mapCondition(Condition.CollectionAnyElements(condition))
+
+@Deprecated("Pass the element condition directly, e.g. `User.path.tags.all(Lens<String>() neq \"\")`.")
 @JsName("xOpticCollectionAll")
 @JvmName("collectionAll")
 public inline infix fun <K, C: Collection<T>, reified T> Optic<K, C>.all(condition: (Lens<T, T>) -> Condition<T>): Condition<K> =
-    mapCondition(Condition.CollectionAllElements(Condition(condition)))
+    mapCondition(Condition.CollectionAllElements(condition(IdentityLens(serializerOrContextual<T>()))))
 
+@Deprecated("Pass the element condition directly, e.g. `User.path.tags.any(Lens<String>() eq \"admin\")`.")
 @JsName("xOpticCollectionAny")
 @JvmName("collectionAny")
 public inline infix fun <K, C: Collection<T>, reified T> Optic<K, C>.any(condition: (Lens<T, T>) -> Condition<T>): Condition<K> =
-    mapCondition(Condition.CollectionAnyElements(Condition(condition)))
+    mapCondition(Condition.CollectionAnyElements(condition(IdentityLens(serializerOrContextual<T>()))))
 
 public inline fun <K, T> Optic<K, T>.mapCondition(make: (Lens<T, T>) -> Condition<T>): Condition<K> =
     mapCondition(make(IdentityLens(serializer)))
@@ -97,6 +112,7 @@ public fun <K, T> Optic<K, T>.inside(vararg values: T): Condition<K> =
     mapCondition(Condition.Inside(values.toSet()))
 
 public fun <T, V> OpticWithValue<T, V>.eq(): Condition<T> = path.mapCondition(Condition.Equal(value))
+
 public inline fun <reified T> Partial<T>.toCondition(): Condition<T> = toCondition(serializer())
 public fun <T> Partial<T>.toCondition(serializer: KSerializer<T>): Condition<T> {
     val out = ArrayList<Condition<T>>()

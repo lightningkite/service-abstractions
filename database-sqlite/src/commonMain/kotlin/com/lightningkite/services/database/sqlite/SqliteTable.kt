@@ -15,7 +15,7 @@ import com.lightningkite.services.database.SortPart
 import com.lightningkite.services.database.Table
 import com.lightningkite.services.database.UniqueViolationException
 import com.lightningkite.services.database.aggregateOfNotNull
-import com.lightningkite.services.database.comparator
+import com.lightningkite.services.database.comparatorOrNull
 import com.lightningkite.services.database.groupAggregateNotNull
 import com.lightningkite.services.database.mapformat.ChildRow
 import com.lightningkite.services.database.mapformat.ChildTableCollectionHandler
@@ -172,7 +172,7 @@ public class SqliteTable<T : Any> internal constructor(
         if (exact && sqlOrder != null) return decode(rows(where, sqlOrder, limit, skip))
         var found = decode(rows(where, sqlOrder ?: ""))
         if (!exact) found = found.filter { condition(it) }
-        if (sqlOrder == null) found = found.sortedWith(orderBy.comparator!!)
+        if (sqlOrder == null) found = found.sortedWith(orderBy.comparatorOrNull()!!)
         found = found.drop(skip)
         return if (limit < 0) found else found.take(limit)
     }

@@ -7,6 +7,7 @@ import com.lightningkite.services.database.optics.*
 
 import com.lightningkite.services.data.Queryable
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.jvm.JvmInline
@@ -130,6 +131,19 @@ class GeneratedPropertyTests {
     }
 
     @Test
+    fun genericCompanionField() {
+        val field = DualTypeParamTestModel.y(Uuid.serializer(), Int.serializer())
+        val model = DualTypeParamTestModel(Uuid.random(), 1, "title", "body", null, "other")
+        assertEquals("y", field.name)
+        assertEquals(1, field.get(model))
+        assertEquals(2, field.set(model, 2).y)
+        assertEquals(1, DualTypeParamTestModel.y<Uuid, Int>().get(model))
+        assertEquals(6, DualTypeParamTestModel.fields<Uuid, Int>().size)
+        val serializer = DualTypeParamTestModel.serializer(Uuid.serializer(), Int.serializer())
+        assertEquals(field, Lens(serializer).y)
+    }
+
+    @Test
     fun inlineTest() {
         val ser = LongWrapper.serializer()
         println("Element count: ${ser.descriptor.elementsCount}")
@@ -148,7 +162,7 @@ class GeneratedPropertyTests {
         assertEquals(LongWrapper(5L), prop.set(LongWrapper(0L), 5L))
 
         val cond = Condition<LongWrapper> { it.long eq 5L }
-        val mod = Modification<LongWrapper> { it.long assign 5L }
+        val mod = LongWrapper.long assign 5L
 
         assertEquals(true, cond(LongWrapper(5L)))
         assertEquals(false, cond(LongWrapper(0L)))
@@ -171,7 +185,7 @@ class GeneratedPropertyTests {
         )
 
         val cond2 = Condition<ClassWithWrappedValue> { it.long.long eq 5L }
-        val mod2 = Modification<ClassWithWrappedValue> { it.long.long assign 5L }
+        val mod2 = ClassWithWrappedValue.long.long assign 5L
 
         assertEquals(true, cond2(ClassWithWrappedValue(LongWrapper(5L))))
         assertEquals(false, cond2(ClassWithWrappedValue(LongWrapper(0L))))

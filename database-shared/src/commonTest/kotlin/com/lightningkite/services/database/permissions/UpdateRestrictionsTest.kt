@@ -46,9 +46,9 @@ class UpdateRestrictionsTest {
             // No restrictions defined
         }
 
-        val emailMod = Modification<TestUser> { it.email assign "new@example.com" }
-        val roleMod = Modification<TestUser> { it.role assign Role.Admin }
-        val creditsMod = Modification<TestUser> { it.credits assign 100 }
+        val emailMod = TestUser.email assign "new@example.com"
+        val roleMod = TestUser.role assign Role.Admin
+        val creditsMod = TestUser.credits assign 100
 
         assertEquals(Condition.Always, restrictions(emailMod))
         assertEquals(Condition.Always, restrictions(roleMod))
@@ -62,9 +62,9 @@ class UpdateRestrictionsTest {
             user.email.cannotBeModified()
         }
 
-        val idMod = Modification<TestUser> { it._id assign Uuid.random() }
-        val emailMod = Modification<TestUser> { it.email assign "new@example.com" }
-        val usernameMod = Modification<TestUser> { it.username assign "newuser" }
+        val idMod = TestUser._id assign Uuid.random()
+        val emailMod = TestUser.email assign "new@example.com"
+        val usernameMod = TestUser.username assign "newuser"
 
         assertEquals(Condition.Never, restrictions(idMod))
         assertEquals(Condition.Never, restrictions(emailMod))
@@ -78,7 +78,7 @@ class UpdateRestrictionsTest {
             user.role requires (user.role eq Role.Admin)
         }
 
-        val roleMod = Modification<TestUser> { it.role assign Role.Moderator }
+        val roleMod = TestUser.role assign Role.Moderator
 
         val result = restrictions(roleMod)
         assertEquals(Condition<TestUser> { it.role eq Role.Admin }, result)
@@ -91,12 +91,12 @@ class UpdateRestrictionsTest {
             user.credits requires (user.role eq Role.Admin)
         }
 
-        val roleMod = Modification<TestUser> { it.role assign Role.Moderator }
-        val creditsMod = Modification<TestUser> { it.credits assign 1000 }
-        val bothMod = Modification<TestUser> {
-            it.role assign Role.Moderator
-            it.credits assign 1000
-        }
+        val roleMod = TestUser.role assign Role.Moderator
+        val creditsMod = TestUser.credits assign 1000
+        val bothMod = modificationOf(
+            TestUser.role assign Role.Moderator,
+            TestUser.credits assign 1000,
+        )
 
         assertEquals(Condition<TestUser> { it.role eq Role.Admin }, restrictions(roleMod))
         assertEquals(Condition<TestUser> { it.role eq Role.Admin }, restrictions(creditsMod))
@@ -112,8 +112,8 @@ class UpdateRestrictionsTest {
             user.score.mustBe { (it gte 0.0) and (it lte 100.0) }
         }
 
-        val ageMod = Modification<TestUser> { it.age assign 30 }
-        val scoreMod = Modification<TestUser> { it.score assign 75.0 }
+        val ageMod = TestUser.age assign 30
+        val scoreMod = TestUser.score assign 75.0
 
         // These should allow modifications (conditions are checked server-side)
         assertEquals(Condition.Always, restrictions(ageMod))
@@ -130,7 +130,7 @@ class UpdateRestrictionsTest {
             )
         }
 
-        val creditsMod = Modification<TestUser> { it.credits assign 100 }
+        val creditsMod = TestUser.credits assign 100
 
         val result = restrictions(creditsMod)
         assertEquals(Condition<TestUser> { it.role eq Role.Admin }, result)
@@ -148,16 +148,16 @@ class UpdateRestrictionsTest {
             user.isActive.mustBe { it eq true }
         }
 
-        assertEquals(Condition.Never, restrictions(Modification<TestUser> { it._id assign Uuid.random() }))
+        assertEquals(Condition.Never, restrictions(TestUser._id assign Uuid.random()))
         assertEquals(
             Condition<TestUser> { it.role eq Role.Admin },
-            restrictions(Modification<TestUser> { it.role assign Role.Moderator })
+            restrictions(TestUser.role assign Role.Moderator)
         )
         assertEquals(
             Condition<TestUser> { it.role eq Role.Admin },
-            restrictions(Modification<TestUser> { it.credits assign 100 })
+            restrictions(TestUser.credits assign 100)
         )
-        assertEquals(Condition.Always, restrictions(Modification<TestUser> { it.username assign "newname" }))
+        assertEquals(Condition.Always, restrictions(TestUser.username assign "newname"))
     }
 
     @Test
@@ -166,7 +166,7 @@ class UpdateRestrictionsTest {
             user.email.canBeModified() // This should have no effect in blacklist mode
         }
 
-        val emailMod = Modification<TestUser> { it.email assign "new@example.com" }
+        val emailMod = TestUser.email assign "new@example.com"
         assertEquals(Condition.Always, restrictions(emailMod))
     }
 
@@ -177,7 +177,7 @@ class UpdateRestrictionsTest {
             user.email requires ((user.role eq Role.Admin) and (user.isActive eq true))
         }
 
-        val emailMod = Modification<TestUser> { it.email assign "new@example.com" }
+        val emailMod = TestUser.email assign "new@example.com"
         val expected = Condition<TestUser> { (it.role eq Role.Admin) and (it.isActive eq true) }
 
         assertEquals(expected, restrictions(emailMod))
@@ -191,9 +191,9 @@ class UpdateRestrictionsTest {
             // No fields explicitly allowed
         }
 
-        val emailMod = Modification<TestUser> { it.email assign "new@example.com" }
-        val roleMod = Modification<TestUser> { it.role assign Role.Admin }
-        val creditsMod = Modification<TestUser> { it.credits assign 100 }
+        val emailMod = TestUser.email assign "new@example.com"
+        val roleMod = TestUser.role assign Role.Admin
+        val creditsMod = TestUser.credits assign 100
 
         assertEquals(Condition.Never, restrictions(emailMod))
         assertEquals(Condition.Never, restrictions(roleMod))
@@ -207,9 +207,9 @@ class UpdateRestrictionsTest {
             user.username.canBeModified()
         }
 
-        val emailMod = Modification<TestUser> { it.email assign "new@example.com" }
-        val usernameMod = Modification<TestUser> { it.username assign "newuser" }
-        val roleMod = Modification<TestUser> { it.role assign Role.Admin }
+        val emailMod = TestUser.email assign "new@example.com"
+        val usernameMod = TestUser.username assign "newuser"
+        val roleMod = TestUser.role assign Role.Admin
 
         assertEquals(Condition.Always, restrictions(emailMod))
         assertEquals(Condition.Always, restrictions(usernameMod))
@@ -223,8 +223,8 @@ class UpdateRestrictionsTest {
             user.email requires (user.isActive eq true)
         }
 
-        val emailMod = Modification<TestUser> { it.email assign "new@example.com" }
-        val usernameMod = Modification<TestUser> { it.username assign "newuser" }
+        val emailMod = TestUser.email assign "new@example.com"
+        val usernameMod = TestUser.username assign "newuser"
 
         assertEquals(Condition<TestUser> { it.isActive eq true }, restrictions(emailMod))
         assertEquals(Condition.Never, restrictions(usernameMod)) // Not whitelisted
@@ -237,8 +237,8 @@ class UpdateRestrictionsTest {
             user.age.mustBe { (it gte 0) and (it lt 150) }
         }
 
-        val ageMod = Modification<TestUser> { it.age assign 30 }
-        val emailMod = Modification<TestUser> { it.email assign "new@example.com" }
+        val ageMod = TestUser.age assign 30
+        val emailMod = TestUser.email assign "new@example.com"
 
         assertEquals(Condition.Always, restrictions(ageMod))
         assertEquals(Condition.Never, restrictions(emailMod)) // Not whitelisted
@@ -254,8 +254,8 @@ class UpdateRestrictionsTest {
             )
         }
 
-        val creditsMod = Modification<TestUser> { it.credits assign 100 }
-        val emailMod = Modification<TestUser> { it.email assign "new@example.com" }
+        val creditsMod = TestUser.credits assign 100
+        val emailMod = TestUser.email assign "new@example.com"
         val expected = Condition<TestUser> { (it.role eq Role.Moderator) or (it.role eq Role.Admin) }
 
         assertEquals(expected, restrictions(creditsMod))
@@ -271,16 +271,16 @@ class UpdateRestrictionsTest {
             user.isActive.mustBe { it eq true }
         }
 
-        assertEquals(Condition.Always, restrictions(Modification<TestUser> { it.email assign "new@example.com" }))
-        assertEquals(Condition.Always, restrictions(Modification<TestUser> { it.username assign "newuser" }))
+        assertEquals(Condition.Always, restrictions(TestUser.email assign "new@example.com"))
+        assertEquals(Condition.Always, restrictions(TestUser.username assign "newuser"))
         assertEquals(
             Condition<TestUser> { it.role eq Role.Admin },
-            restrictions(Modification<TestUser> { it.credits assign 100 })
+            restrictions(TestUser.credits assign 100)
         )
-        assertEquals(Condition.Always, restrictions(Modification<TestUser> { it.isActive assign true }))
+        assertEquals(Condition.Always, restrictions(TestUser.isActive assign true))
         assertEquals(
             Condition.Never,
-            restrictions(Modification<TestUser> { it.role assign Role.Admin })
+            restrictions(TestUser.role assign Role.Admin)
         ) // Not whitelisted
     }
 
@@ -291,8 +291,8 @@ class UpdateRestrictionsTest {
             user.role.cannotBeModified()
         }
 
-        assertEquals(Condition.Always, restrictions(Modification<TestUser> { it.email assign "new@example.com" }))
-        assertEquals(Condition.Never, restrictions(Modification<TestUser> { it.role assign Role.Admin }))
+        assertEquals(Condition.Always, restrictions(TestUser.email assign "new@example.com"))
+        assertEquals(Condition.Never, restrictions(TestUser.role assign Role.Admin))
     }
 
     // ==================== COMPOSITION TESTS ====================
@@ -309,16 +309,16 @@ class UpdateRestrictionsTest {
             user.role requires (user.role eq Role.Admin)
         }
 
-        assertEquals(Condition.Never, extendedRestrictions(Modification<TestUser> { it._id assign Uuid.random() }))
+        assertEquals(Condition.Never, extendedRestrictions(TestUser._id assign Uuid.random()))
         assertEquals(
             Condition.Never,
-            extendedRestrictions(Modification<TestUser> { it.email assign "new@example.com" })
+            extendedRestrictions(TestUser.email assign "new@example.com")
         )
         assertEquals(
             Condition<TestUser> { it.role eq Role.Admin },
-            extendedRestrictions(Modification<TestUser> { it.role assign Role.Moderator })
+            extendedRestrictions(TestUser.role assign Role.Moderator)
         )
-        assertEquals(Condition.Always, extendedRestrictions(Modification<TestUser> { it.username assign "newuser" }))
+        assertEquals(Condition.Always, extendedRestrictions(TestUser.username assign "newuser"))
     }
 
     @Test
@@ -335,11 +335,11 @@ class UpdateRestrictionsTest {
 
         assertEquals(
             Condition.Always,
-            extendedRestrictions(Modification<TestUser> { it.email assign "new@example.com" })
+            extendedRestrictions(TestUser.email assign "new@example.com")
         )
-        assertEquals(Condition.Always, extendedRestrictions(Modification<TestUser> { it.username assign "newuser" }))
-        assertEquals(Condition.Always, extendedRestrictions(Modification<TestUser> { it.age assign 30 }))
-        assertEquals(Condition.Never, extendedRestrictions(Modification<TestUser> { it.role assign Role.Admin }))
+        assertEquals(Condition.Always, extendedRestrictions(TestUser.username assign "newuser"))
+        assertEquals(Condition.Always, extendedRestrictions(TestUser.age assign 30))
+        assertEquals(Condition.Never, extendedRestrictions(TestUser.role assign Role.Admin))
     }
 
     @Test
@@ -358,11 +358,11 @@ class UpdateRestrictionsTest {
             user.role requires (user.role eq Role.Admin)
         }
 
-        assertEquals(Condition.Never, combined(Modification<TestUser> { it._id assign Uuid.random() }))
-        assertEquals(Condition.Never, combined(Modification<TestUser> { it.email assign "new@example.com" }))
+        assertEquals(Condition.Never, combined(TestUser._id assign Uuid.random()))
+        assertEquals(Condition.Never, combined(TestUser.email assign "new@example.com"))
         assertEquals(
             Condition<TestUser> { it.role eq Role.Admin },
-            combined(Modification<TestUser> { it.role assign Role.Moderator })
+            combined(TestUser.role assign Role.Moderator)
         )
     }
 
@@ -375,10 +375,10 @@ class UpdateRestrictionsTest {
             user.credits requires (user.role eq Role.Admin)
         }
 
-        val chainMod = Modification<TestUser> {
-            it.role assign Role.Moderator
-            it.credits assign 1000
-        }
+        val chainMod = modificationOf(
+            TestUser.role assign Role.Moderator,
+            TestUser.credits assign 1000,
+        )
 
         val result = restrictions(chainMod)
         // Both fields require admin, so the condition should be admin
@@ -391,11 +391,11 @@ class UpdateRestrictionsTest {
             user.role requires (user.role eq Role.Admin)
         }
 
-        val chainMod = Modification<TestUser> {
-            it.username assign "newuser"
-            it.role assign Role.Moderator
-            it.email assign "new@example.com"
-        }
+        val chainMod = modificationOf(
+            TestUser.username assign "newuser",
+            TestUser.role assign Role.Moderator,
+            TestUser.email assign "new@example.com",
+        )
 
         val result = restrictions(chainMod)
         // Only role is restricted
@@ -409,10 +409,10 @@ class UpdateRestrictionsTest {
             user.username.canBeModified()
         }
 
-        val chainMod = Modification<TestUser> {
-            it.email assign "new@example.com"
-            it.username assign "newuser"
-        }
+        val chainMod = modificationOf(
+            TestUser.email assign "new@example.com",
+            TestUser.username assign "newuser",
+        )
 
         val result = restrictions(chainMod)
         assertEquals(Condition.Always, result)
@@ -424,10 +424,10 @@ class UpdateRestrictionsTest {
             user.email.canBeModified()
         }
 
-        val chainMod = Modification<TestUser> {
-            it.email assign "new@example.com"
-            it.role assign Role.Admin // Not whitelisted
-        }
+        val chainMod = modificationOf(
+            TestUser.email assign "new@example.com",
+            TestUser.role assign Role.Admin // Not whitelisted,
+        )
 
         val result = restrictions(chainMod)
         assertEquals(Condition.Never, result)
@@ -442,8 +442,8 @@ class UpdateRestrictionsTest {
             fields = emptyList()
         )
 
-        assertEquals(Condition.Always, restrictions(Modification<TestUser> { it.email assign "new@example.com" }))
-        assertEquals(Condition.Always, restrictions(Modification<TestUser> { it.role assign Role.Admin }))
+        assertEquals(Condition.Always, restrictions(TestUser.email assign "new@example.com"))
+        assertEquals(Condition.Always, restrictions(TestUser.role assign Role.Admin))
     }
 
     @Test
@@ -453,8 +453,8 @@ class UpdateRestrictionsTest {
             fields = emptyList()
         )
 
-        assertEquals(Condition.Never, restrictions(Modification<TestUser> { it.email assign "new@example.com" }))
-        assertEquals(Condition.Never, restrictions(Modification<TestUser> { it.role assign Role.Admin }))
+        assertEquals(Condition.Never, restrictions(TestUser.email assign "new@example.com"))
+        assertEquals(Condition.Never, restrictions(TestUser.role assign Role.Admin))
     }
 
     @Test
@@ -464,7 +464,7 @@ class UpdateRestrictionsTest {
             user.role requires (user.credits gt 100)
         }
 
-        val roleMod = Modification<TestUser> { it.role assign Role.Moderator }
+        val roleMod = TestUser.role assign Role.Moderator
         val result = restrictions(roleMod)
 
         // Both conditions should be combined
@@ -502,16 +502,16 @@ class UpdateRestrictionsTest {
             user.username requires (user._id eq userId)
         }
 
-        assertEquals(Condition.Never, restrictions(Modification<TestUser> { it._id assign Uuid.random() }))
-        assertEquals(Condition.Never, restrictions(Modification<TestUser> { it.role assign Role.Admin }))
-        assertEquals(Condition.Never, restrictions(Modification<TestUser> { it.credits assign 1000 }))
+        assertEquals(Condition.Never, restrictions(TestUser._id assign Uuid.random()))
+        assertEquals(Condition.Never, restrictions(TestUser.role assign Role.Admin))
+        assertEquals(Condition.Never, restrictions(TestUser.credits assign 1000))
         assertEquals(
             Condition<TestUser> { it._id eq userId },
-            restrictions(Modification<TestUser> { it.email assign "new@example.com" })
+            restrictions(TestUser.email assign "new@example.com")
         )
         assertEquals(
             Condition<TestUser> { it._id eq userId },
-            restrictions(Modification<TestUser> { it.username assign "newuser" })
+            restrictions(TestUser.username assign "newuser")
         )
     }
 
@@ -527,18 +527,18 @@ class UpdateRestrictionsTest {
             user.isActive requires (user.role eq Role.Admin)
         }
 
-        assertEquals(Condition.Never, restrictions(Modification<TestUser> { it._id assign Uuid.random() }))
+        assertEquals(Condition.Never, restrictions(TestUser._id assign Uuid.random()))
         assertEquals(
             Condition<TestUser> { it.role eq Role.Admin },
-            restrictions(Modification<TestUser> { it.role assign Role.Moderator })
+            restrictions(TestUser.role assign Role.Moderator)
         )
         assertEquals(
             Condition<TestUser> { it.role eq Role.Admin },
-            restrictions(Modification<TestUser> { it.credits assign 1000 })
+            restrictions(TestUser.credits assign 1000)
         )
         assertEquals(
             Condition<TestUser> { it.role eq Role.Admin },
-            restrictions(Modification<TestUser> { it.isActive assign false })
+            restrictions(TestUser.isActive assign false)
         )
     }
 
@@ -550,11 +550,11 @@ class UpdateRestrictionsTest {
             user.age.mustBe { (it gte 0) and (it lt 150) }
         }
 
-        assertEquals(Condition.Always, restrictions(Modification<TestUser> { it.username assign "newuser" }))
-        assertEquals(Condition.Always, restrictions(Modification<TestUser> { it.age assign 30 }))
-        assertEquals(Condition.Never, restrictions(Modification<TestUser> { it.email assign "new@example.com" }))
-        assertEquals(Condition.Never, restrictions(Modification<TestUser> { it.role assign Role.Admin }))
-        assertEquals(Condition.Never, restrictions(Modification<TestUser> { it.credits assign 1000 }))
+        assertEquals(Condition.Always, restrictions(TestUser.username assign "newuser"))
+        assertEquals(Condition.Always, restrictions(TestUser.age assign 30))
+        assertEquals(Condition.Never, restrictions(TestUser.email assign "new@example.com"))
+        assertEquals(Condition.Never, restrictions(TestUser.role assign Role.Admin))
+        assertEquals(Condition.Never, restrictions(TestUser.credits assign 1000))
     }
 
     @Test
@@ -568,7 +568,7 @@ class UpdateRestrictionsTest {
             )
         }
 
-        val creditsMod = Modification<TestUser> { it.credits assign 500 }
+        val creditsMod = TestUser.credits assign 500
         assertEquals(Condition<TestUser> { it.role eq Role.Admin }, restrictions(creditsMod))
     }
 
@@ -592,43 +592,43 @@ class UpdateRestrictionsTest {
             )
         )
 
-        assertEquals(Condition.Always, restrictions(Modification { it.embedded.value1 assign "x" }))
-        assertEquals(Condition.Always, restrictions(Modification { it.embeddedNullable.notNull.value1 assign "x" }))
-        assertNever(restrictions, Modification { it.embedded assign ClassUsedForEmbedding("x", 99) })
-        assertNever(restrictions, Modification { it.embeddedNullable assign ClassUsedForEmbedding("x", 5) })
-        assertNever(restrictions, Modification { it.embeddedNullable assign null })
+        assertEquals(Condition.Always, restrictions(LargeTestModel.embedded.value1 assign "x"))
+        assertEquals(Condition.Always, restrictions(LargeTestModel.embeddedNullable.notNull.value1 assign "x"))
+        assertNever(restrictions, LargeTestModel.embedded assign ClassUsedForEmbedding("x", 99))
+        assertNever(restrictions, LargeTestModel.embeddedNullable assign ClassUsedForEmbedding("x", 5))
+        assertNever(restrictions, LargeTestModel.embeddedNullable assign null)
         assertNever(restrictions, writeChildThenParent)
-        assertNever(restrictions, Modification { it.embedded.value2 assign 99 })
+        assertNever(restrictions, LargeTestModel.embedded.value2 assign 99)
     }
 
     @Test
     fun `whitelist - a rule on a parent allows writing its children`() {
         val restrictions = whitelistRestrictions<LargeTestModel> { it.embedded.canBeModified() }
 
-        assertEquals(Condition.Always, restrictions(Modification { it.embedded.value1 assign "x" }))
-        assertEquals(Condition.Always, restrictions(Modification { it.embedded assign ClassUsedForEmbedding() }))
-        assertNever(restrictions, Modification { it.int assign 1 })
+        assertEquals(Condition.Always, restrictions(LargeTestModel.embedded.value1 assign "x"))
+        assertEquals(Condition.Always, restrictions(LargeTestModel.embedded assign ClassUsedForEmbedding()))
+        assertNever(restrictions, LargeTestModel.int assign 1)
     }
 
     @Test
     fun `whitelist - a rule on list elements' field does not allow rewriting whole elements`() {
         val restrictions = whitelistRestrictions<LargeTestModel> { it.listEmbedded.elements.value2.canBeModified() }
 
-        assertEquals(Condition.Always, restrictions(Modification { it.listEmbedded.forEach { it.value2 assign 3 } }))
-        assertNever(restrictions, Modification { it.listEmbedded.forEach { it.value1 assign "x" } })
-        assertNever(restrictions, Modification { it.listEmbedded.forEach { it assign ClassUsedForEmbedding() } })
-        assertNever(restrictions, Modification { it.listEmbedded assign listOf() })
-        assertNever(restrictions, Modification { it.listEmbedded += ClassUsedForEmbedding() })
-        assertNever(restrictions, Modification { it.listEmbedded.removeAll { it.value2 eq 1 } })
+        assertEquals(Condition.Always, restrictions(LargeTestModel.listEmbedded.updateEach(ClassUsedForEmbedding.value2 assign 3)))
+        assertNever(restrictions, LargeTestModel.listEmbedded.updateEach(ClassUsedForEmbedding.value1 assign "x"))
+        assertNever(restrictions, LargeTestModel.listEmbedded.updateEach(ClassUsedForEmbedding.path assign ClassUsedForEmbedding()))
+        assertNever(restrictions, LargeTestModel.listEmbedded assign listOf())
+        assertNever(restrictions, LargeTestModel.listEmbedded append ClassUsedForEmbedding())
+        assertNever(restrictions, LargeTestModel.listEmbedded.removeWhere(ClassUsedForEmbedding.value2 eq 1))
     }
 
     @Test
     fun `whitelist - writes through a sealed variant use the variant's field path`() {
         val restrictions = whitelistRestrictions<Holder> { it.thing.asFoo.name.canBeModified() }
 
-        assertEquals(Condition.Always, restrictions(Modification { it.thing.asFoo.name assign "b" }))
-        assertNever(restrictions, Modification { it.thing.asFoo assign Polymorphic.Foo("b") })
-        assertNever(restrictions, Modification { it.thing assign Polymorphic.Bar(1) })
+        assertEquals(Condition.Always, restrictions(Holder.thing.asFoo.name assign "b"))
+        assertNever(restrictions, Holder.thing.asFoo assign Polymorphic.Foo("b"))
+        assertNever(restrictions, Holder.thing assign Polymorphic.Bar(1))
     }
 
     @Test
@@ -644,9 +644,9 @@ class UpdateRestrictionsTest {
             it.embedded.value1.cannotBeModified()
         }
 
-        assertEquals(Condition.Always, restrictions(Modification { it.embedded.value2 assign 3 }))
-        assertNever(restrictions, Modification { it.embedded.value1 assign "x" })
-        assertNever(restrictions, Modification { it.embedded assign ClassUsedForEmbedding() })
+        assertEquals(Condition.Always, restrictions(LargeTestModel.embedded.value2 assign 3))
+        assertNever(restrictions, LargeTestModel.embedded.value1 assign "x")
+        assertNever(restrictions, LargeTestModel.embedded assign ClassUsedForEmbedding())
     }
 
     @Test
@@ -657,8 +657,8 @@ class UpdateRestrictionsTest {
             it.embedded.value2 requires admin
         }
 
-        assertEquals(Condition.Always, restrictions(Modification { it.embedded.value1 assign "x" }))
-        assertEquals(admin, restrictions(Modification { it.embedded assign ClassUsedForEmbedding() }))
+        assertEquals(Condition.Always, restrictions(LargeTestModel.embedded.value1 assign "x"))
+        assertEquals(admin, restrictions(LargeTestModel.embedded assign ClassUsedForEmbedding()))
     }
 
     @Test
@@ -668,11 +668,11 @@ class UpdateRestrictionsTest {
             it.span.endInclusive.requires(admin) { it.notNull.gte(10) or it.eq(null) }
         }
 
-        assertEquals(admin, restrictions(Modification { it.span.endInclusive assign 12 }))
-        assertEquals(admin, restrictions(Modification { it.span.endInclusive assign null }))
-        assertNever(restrictions, Modification { it.span.endInclusive assign 5 })
-        assertNever(restrictions, Modification { it.span assign Span(0, 12) })
-        assertNever(restrictions, Modification { it.span.start assign 1 })
+        assertEquals(admin, restrictions(Holder.span.endInclusive assign 12))
+        assertEquals(admin, restrictions(Holder.span.endInclusive assign null))
+        assertNever(restrictions, Holder.span.endInclusive assign 5)
+        assertNever(restrictions, Holder.span assign Span(0, 12))
+        assertNever(restrictions, Holder.span.start assign 1)
     }
 
     // ==================== VALUE CONSTRAINTS ON SUB-FIELD WRITES ====================
@@ -683,13 +683,13 @@ class UpdateRestrictionsTest {
             it.embedded.mustBe { (it.value1 eq "CO") and (it.value2 neq 0) }
         }
 
-        assertNever(restrictions, Modification { it.embedded.value1 assign "TX" })
-        assertNever(restrictions, Modification { it.embedded.value2 assign 0 })
-        assertNever(restrictions, Modification { it.embedded assign ClassUsedForEmbedding("TX", 1) })
+        assertNever(restrictions, LargeTestModel.embedded.value1 assign "TX")
+        assertNever(restrictions, LargeTestModel.embedded.value2 assign 0)
+        assertNever(restrictions, LargeTestModel.embedded assign ClassUsedForEmbedding("TX", 1))
         // The part a write leaves alone must already hold, so a write can fix one part of a row that breaks the rule.
-        assertEquals(Condition { it.embedded.value2 neq 0 }, restrictions(Modification { it.embedded.value1 assign "CO" }))
-        assertEquals(Condition { it.embedded.value1 eq "CO" }, restrictions(Modification { it.embedded.value2 assign 5 }))
-        assertEquals(Condition.Always, restrictions(Modification { it.embedded assign ClassUsedForEmbedding("CO", 1) }))
+        assertEquals(Condition { it.embedded.value2 neq 0 }, restrictions(LargeTestModel.embedded.value1 assign "CO"))
+        assertEquals(Condition { it.embedded.value1 eq "CO" }, restrictions(LargeTestModel.embedded.value2 assign 5))
+        assertEquals(Condition.Always, restrictions(LargeTestModel.embedded assign ClassUsedForEmbedding("CO", 1)))
     }
 
     @Test
@@ -698,9 +698,9 @@ class UpdateRestrictionsTest {
             it.embedded.mustBe { (it.value1 eq "CO") or (it.value2 eq 0) }
         }
 
-        assertNever(restrictions, Modification { it.embedded.value1 assign "TX" })
-        assertNever(restrictions, Modification { it.embedded.value1 assign "CO" })
-        assertEquals(Condition.Always, restrictions(Modification { it.embedded assign ClassUsedForEmbedding("TX", 0) }))
+        assertNever(restrictions, LargeTestModel.embedded.value1 assign "TX")
+        assertNever(restrictions, LargeTestModel.embedded.value1 assign "CO")
+        assertEquals(Condition.Always, restrictions(LargeTestModel.embedded assign ClassUsedForEmbedding("TX", 0)))
     }
 
     @Test
@@ -709,14 +709,14 @@ class UpdateRestrictionsTest {
             it.embeddedNullable.notNull.mustBe { it.value1 eq "CO" }
         }
 
-        assertNever(restrictions, Modification { it.embeddedNullable.notNull.value1 assign "TX" })
-        assertEquals(Condition { it.embeddedNullable neq null }, restrictions(Modification { it.embeddedNullable.notNull.value1 assign "CO" }))
-        assertEquals(Condition { it.embeddedNullable.notNull.value1 eq "CO" }, restrictions(Modification { it.embeddedNullable.notNull.value2 assign 3 }))
+        assertNever(restrictions, LargeTestModel.embeddedNullable.notNull.value1 assign "TX")
+        assertEquals(Condition { it.embeddedNullable neq null }, restrictions(LargeTestModel.embeddedNullable.notNull.value1 assign "CO"))
+        assertEquals(Condition { it.embeddedNullable.notNull.value1 eq "CO" }, restrictions(LargeTestModel.embeddedNullable.notNull.value2 assign 3))
     }
 
     @Test
     fun `guaranteedAfter fails closed on shapes it cannot prove`() {
-        val embeddedValue1 = Modification<LargeTestModel> { it.embedded.value1 assign "x" }
+        val embeddedValue1 = LargeTestModel.embedded.value1 assign "x"
         assertEquals(false, Condition.Never.guaranteedAfter(embeddedValue1))
         assertEquals(false, Condition.Not(Condition<LargeTestModel> { it.embedded.value1 neq "x" }).guaranteedAfter(embeddedValue1))
         assertEquals(true, Condition<LargeTestModel> { it.embedded.value1 eq "x" }.guaranteedAfter(embeddedValue1))
@@ -727,17 +727,17 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `affects descends asType and ignores Nothing`() {
-        val fooName = Modification<Holder> { it.thing.asFoo.name assign "b" }
+        val fooName = Holder.thing.asFoo.name assign "b"
         val nothing = Modification.Nothing.invoke<Holder>()
 
         assertTrue(fooName.affects(Lens<Holder>().thing))
         assertTrue(fooName.affects(Lens<Holder>().thing.asFoo.name))
         assertFalse(fooName.affects(Lens<Holder>().thing.asBar.id))
         assertFalse(fooName.affects(Lens<Holder>().span))
-        assertTrue(Modification<Holder> { it.thing assign Polymorphic.Bar(1) }.affects(Lens<Holder>().thing.asFoo.name))
+        assertTrue((Holder.thing assign Polymorphic.Bar(1)).affects(Lens<Holder>().thing.asFoo.name))
         assertFalse(nothing.affects(Lens<Holder>()))
         assertFalse(nothing.affects(Lens<Holder>().span))
-        assertFalse(Modification<Holder> { it.span.start assign 1 }.let { Modification.Chain(listOf(nothing, it)) }.affects(Lens<Holder>().thing))
+        assertFalse((Holder.span.start assign 1).let { Modification.Chain(listOf(nothing, it)) }.affects(Lens<Holder>().thing))
     }
 
     @Test
@@ -747,9 +747,9 @@ class UpdateRestrictionsTest {
             it.thing.asBar.id.cannotBeModified()
         }
 
-        assertEquals(Condition.Always, restrictions(Modification { it.thing.asFoo.name assign "b" }))
+        assertEquals(Condition.Always, restrictions(Holder.thing.asFoo.name assign "b"))
         assertEquals(Condition.Always, restrictions(Modification.Nothing.invoke()))
-        assertNever(restrictions, Modification { it.thing.asBar.id assign 2 })
+        assertNever(restrictions, Holder.thing.asBar.id assign 2)
     }
 
     @Test
@@ -773,18 +773,18 @@ class UpdateRestrictionsTest {
         val restrictions = updateRestrictions<LargeTestModel> { it.embeddedNullable.mustBe { it neq null } }
 
         val nonNull = Condition<LargeTestModel> { it.embeddedNullable neq null }
-        assertEquals(nonNull, restrictions(Modification { it.embeddedNullable.notNull.value1 assign "x" }))
-        assertEquals(nonNull, restrictions(Modification { it.embeddedNullable.notNull assign ClassUsedForEmbedding() }))
-        assertEquals(Condition.Always, restrictions(Modification { it.embeddedNullable assign ClassUsedForEmbedding() }))
-        assertNever(restrictions, Modification { it.embeddedNullable assign null })
+        assertEquals(nonNull, restrictions(LargeTestModel.embeddedNullable.notNull.value1 assign "x"))
+        assertEquals(nonNull, restrictions(LargeTestModel.embeddedNullable.notNull assign ClassUsedForEmbedding()))
+        assertEquals(Condition.Always, restrictions(LargeTestModel.embeddedNullable assign ClassUsedForEmbedding()))
+        assertNever(restrictions, LargeTestModel.embeddedNullable assign null)
     }
 
     @Test
     fun `eq null on an object still refuses writes inside it`() {
         val restrictions = updateRestrictions<LargeTestModel> { it.embeddedNullable.mustBe { it eq null } }
 
-        assertNever(restrictions, Modification { it.embeddedNullable.notNull.value1 assign "x" })
-        assertEquals(Condition.Always, restrictions(Modification { it.embeddedNullable assign null }))
+        assertNever(restrictions, LargeTestModel.embeddedNullable.notNull.value1 assign "x")
+        assertEquals(Condition.Always, restrictions(LargeTestModel.embeddedNullable assign null))
     }
 
     @Test
@@ -792,10 +792,10 @@ class UpdateRestrictionsTest {
         val or = updateRestrictions<LargeTestModel> { it.embedded.mustBe { (it.value1 eq "CO") or (it.value1 eq "TX") } }
         val not = updateRestrictions<LargeTestModel> { it.embedded.mustBe { !(it.value1 eq "x") } }
 
-        assertEquals(or.fields.single().limitedTo, or(Modification { it.embedded.value2 assign 5 }))
-        assertNever(or, Modification { it.embedded.value1 assign "CO" })
-        assertEquals(not.fields.single().limitedTo, not(Modification { it.embedded.value2 assign 5 }))
-        assertNever(not, Modification { it.embedded.value1 assign "y" })
+        assertEquals(or.fields.single().limitedTo, or(LargeTestModel.embedded.value2 assign 5))
+        assertNever(or, LargeTestModel.embedded.value1 assign "CO")
+        assertEquals(not.fields.single().limitedTo, not(LargeTestModel.embedded.value2 assign 5))
+        assertNever(not, LargeTestModel.embedded.value1 assign "y")
     }
 
     // ==================== RULES A WRITE LEAVES ALONE ====================
@@ -803,22 +803,22 @@ class UpdateRestrictionsTest {
     @Test
     fun `a rule pinning one variant is checked before writes under another`() {
         val restrictions = updateRestrictions<Holder> { it.thing.mustBe { it.asFoo.name eq "a" } }
-        val writeBar = restrictions(Modification { it.thing.asBar.id assign 999 })
+        val writeBar = restrictions(Holder.thing.asBar.id assign 999)
 
         assertTrue(writeBar(Holder(thing = Polymorphic.Foo("a"))))
         assertFalse(writeBar(Holder(thing = Polymorphic.Bar(1))))
-        assertNever(restrictions, Modification { it.thing assign Polymorphic.Bar(1) })
-        assertEquals(Condition.Always, restrictions(Modification { it.thing assign Polymorphic.Foo("a") }))
+        assertNever(restrictions, Holder.thing assign Polymorphic.Bar(1))
+        assertEquals(Condition.Always, restrictions(Holder.thing assign Polymorphic.Foo("a")))
     }
 
     @Test
     fun `writes under asType require the variant`() {
         val restrictions = updateRestrictions<Holder> { it.thing.mustBe { it.asFoo.name neq "" } }
-        val writeName = restrictions(Modification { it.thing.asFoo.name assign "b" })
+        val writeName = restrictions(Holder.thing.asFoo.name assign "b")
 
         assertTrue(writeName(Holder(thing = Polymorphic.Foo(""))))
         assertFalse(writeName(Holder(thing = Polymorphic.Bar(1))))
-        assertNever(restrictions, Modification { it.thing.asFoo.name assign "" })
+        assertNever(restrictions, Holder.thing.asFoo.name assign "")
     }
 
     @Test
@@ -827,29 +827,29 @@ class UpdateRestrictionsTest {
             it.embedded.mustBe { (it.value1 eq "CO") and (it.value2 neq 0) }
         }
 
-        assertEquals(Condition.Always, restrictions(Modification {
-            it.embedded.value1 assign "CO"
-            it.embedded.value2 assign 5
-        }))
-        assertNever(restrictions, Modification {
-            it.embedded.value1 assign "CO"
-            it.embedded.value1 assign "TX"
-        })
-        assertEquals(Condition { it.embedded.value2 neq 0 }, restrictions(Modification {
-            it.embedded.value1 assign "TX"
-            it.embedded.value1 assign "CO"
-        }))
+        assertEquals(Condition.Always, restrictions(modificationOf(
+            LargeTestModel.embedded.value1 assign "CO",
+            LargeTestModel.embedded.value2 assign 5,
+        )))
+        assertNever(restrictions, modificationOf(
+            LargeTestModel.embedded.value1 assign "CO",
+            LargeTestModel.embedded.value1 assign "TX",
+        ))
+        assertEquals(Condition { it.embedded.value2 neq 0 }, restrictions(modificationOf(
+            LargeTestModel.embedded.value1 assign "TX",
+            LargeTestModel.embedded.value1 assign "CO",
+        )))
     }
 
     @Test
     fun `forEachIf keeps skipped elements under the rule`() {
         val restrictions = updateRestrictions<LargeTestModel> { it.listEmbedded.mustBe { it.all { it.value2 gt 2 } } }
 
-        assertEquals(Condition.Always, restrictions(Modification { it.listEmbedded.forEach { it.value2 assign 3 } }))
+        assertEquals(Condition.Always, restrictions(LargeTestModel.listEmbedded.updateEach(ClassUsedForEmbedding.value2 assign 3)))
         assertEquals(
             restrictions.fields.single().limitedTo,
-            restrictions(Modification { it.listEmbedded.forEachIf({ it.value1 eq "x" }) { it.value2 assign 3 } })
+            restrictions(LargeTestModel.listEmbedded.updateWhere(ClassUsedForEmbedding.value1 eq "x", ClassUsedForEmbedding.value2 assign 3))
         )
-        assertNever(restrictions, Modification { it.listEmbedded.forEach { it.value2 assign 1 } })
+        assertNever(restrictions, LargeTestModel.listEmbedded.updateEach(ClassUsedForEmbedding.value2 assign 1))
     }
 }

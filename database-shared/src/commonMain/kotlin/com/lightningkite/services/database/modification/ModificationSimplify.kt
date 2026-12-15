@@ -8,17 +8,16 @@ private fun <T> List<Modification<T>>.toMod(): Modification<T> {
     if (listWithoutNothing.isEmpty()) return Modification.Nothing()
     if (listWithoutNothing.size == 1) return listWithoutNothing[0]
     return Modification.Chain(listWithoutNothing)
-//    val assignmentOpIndex = modifications.indexOfLast { it is Modification.Assign }
 }
 
 public fun <T> Modification<T>.simplify(): Modification<T> {
-    return when (this) {
+    val simplified = when (this) {
         is Modification.Chain -> {
             val flat = ArrayList<Modification<T>>()
             fun Modification.Chain<T>.traverse() {
                 for (item in modifications) {
                     if (item is Modification.Chain) item.traverse()
-                    else flat.add(item)
+                    else item.simplify().takeUnless { it.isNothing }?.let { flat.add(it) }
                 }
             }
             traverse()
@@ -71,9 +70,28 @@ public fun <T> Modification<T>.simplify(): Modification<T> {
             ) as Modification<T>
         }
 
+        is Modification.IfNotNull<*> -> {
+            @Suppress("UNCHECKED_CAST")
+            Modification.IfNotNull((modification as Modification<Any?>).simplify()) as Modification<T>
+        }
+
+        is Modification.IfIsType<*, *> -> {
+            @Suppress("UNCHECKED_CAST")
+            this as Modification.IfIsType<T, T>
+            Modification.IfIsType(discriminator, modification.simplify())
+        }
+
+        is Modification.ListRemove<*> -> {
+            @Suppress("UNCHECKED_CAST")
+            Modification.ListRemove(condition.simplify()) as Modification<T>
+        }
+
+        is Modification.SetRemove<*> -> {
+            @Suppress("UNCHECKED_CAST")
+            Modification.SetRemove(condition.simplify()) as Modification<T>
+        }
+
         else -> this
     }
+    return if (simplified.isNothing) Modification.Nothing() else simplified
 }
-
-// at each layer, group by field and chain internally
-//

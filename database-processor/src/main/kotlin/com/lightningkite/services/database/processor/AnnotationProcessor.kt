@@ -52,7 +52,7 @@ class TableGenerator(
     val codeGenerator: CodeGenerator,
     val logger: KSPLogger,
     singleTarget: Boolean,
-) : CommonSymbolProcessor2(codeGenerator, "lightningdb", 24, singleTarget) {
+) : CommonSymbolProcessor2(codeGenerator, "lightningdb", 26, singleTarget) {
     fun KSClassDeclaration.needsDcp(): Boolean =
         annotation("Queryable") != null || annotation("GenerateDataClassPaths") != null
 
@@ -170,6 +170,14 @@ class TableGenerator(
                 }
 
                 ClassKind.CLASS -> {
+                    val modifiers = declaration.modifiers
+                    if (Modifier.SEALED !in modifiers && Modifier.DATA !in modifiers && Modifier.VALUE !in modifiers) {
+                        logger.warn(
+                            "@Queryable ${declaration.qualifiedName?.asString()} is not a data class, so it compares by identity: " +
+                                "conditions such as eq and inside on it give different results on different databases. Make it a data class.",
+                            declaration
+                        )
+                    }
                     appendLine("// ${declaration.safeLocalReference()}")
                     if (declaration.modifiers.contains(Modifier.SEALED)) writeSealedFields(declaration)
                     else writeClassFields(declaration)
@@ -191,7 +199,7 @@ class TableGenerator(
             val simpleName: String = classReference.replace('.', '_')
 
             if (declaration.typeParameters.isNotEmpty()) {
-                appendLine("// Skipped $classReference: generic sealed types are not supported")
+                writeGenericSealedVariants(declaration)
             } else {
                 appendPathDeprecation("Lens<$classReference>()", "com.lightningkite.services.database.optics.Lens")
                 appendLine("public val $classReference.Companion.path: IdentityLens<$classReference> get() = IdentityLens($classReference.serializer())")
@@ -215,6 +223,7 @@ class TableGenerator(
                         if (variant.typeParameters.isNotEmpty()) {
                             appendLine("// Skipped $classReference.$propName: generic sealed variants are not supported")
                         } else {
+                            appendLine("public val $classReference.Companion.$propName: Optic<$classReference, $variantReference> get() = IdentityLens($classReference.serializer()).asType($variantReference.serializer())")
                             appendLine("@get:JvmName(\"path${simpleName}_$propName\") public val <ROOT> Optic<ROOT, $classReference>.$propName: Optic<ROOT, $variantReference> get() = this.asType($variantReference.serializer())")
                         }
                     }
@@ -223,6 +232,61 @@ class TableGenerator(
             appendLine("/*" + e.stackTraceToString() + "*/")
         }
     }
+
+    /**
+     * Writes an `as` optic for each variant of a generic sealed type. Shared properties are not generated, since each
+     * variant's type parameters would have to be mapped onto the sealed type's.
+     */
+    private fun TabAppendable.writeGenericSealedVariants(declaration: KSClassDeclaration) {
+        val classReference = declaration.safeLocalReference()
+        val simpleName = classReference.replace('.', '_')
+        for (variant in declaration.sealedOptions().distinct().filter { it.needsDcp() }) {
+            val propName = "as${variant.simpleName.asString()}"
+            // Claude: the receiver is the supertype as the variant wrote it, so `Ok<T> : Result<T>` gets `Optic<ROOT, Result<T>>.asOk`.
+            val supertype = variant.superTypes.firstOrNull { it.resolve().declaration == declaration }
+            val typeParameterNames = variant.typeParameters.map { it.name.asString() }
+            if (supertype == null) {
+                appendLine("// Skipped $classReference.$propName: variants of a generic sealed type must extend it directly")
+                continue
+            }
+            if (!supertype.resolve().typeParameterNames().containsAll(typeParameterNames)) {
+                appendLine("// Skipped $classReference.$propName: every type parameter of the variant must appear in its supertype")
+                continue
+            }
+            // Claude: a variant of `Result<out T>` that passes `Nothing` is a `Result<T>` for every T, so T stays free.
+            val freeTypeParameters = ArrayList<String>()
+            val receiverArguments = supertype.resolve().arguments.mapIndexed { index, argument ->
+                val type = argument.type!!.resolve()
+                val parameter = declaration.typeParameters[index]
+                if (parameter.variance == Variance.COVARIANT && type.isNothing()) {
+                    var name = parameter.name.asString()
+                    while (name in typeParameterNames || freeTypeParameters.any { it.startsWith("$name:") }) name += "_"
+                    freeTypeParameters += "$name: ${parameter.bounds.firstOrNull()?.toKotlin() ?: "Any?"}"
+                    name
+                } else type.toKotlin()
+            }
+            val receiver = "$classReference<${receiverArguments.joinToString()}>"
+            val variantReference = variant.safeLocalReference() +
+                    (typeParameterNames.takeUnless { it.isEmpty() }?.joinToString(", ", "<", ">") ?: "")
+            val typeParameters = variant.typeParameters.map {
+                it.name.asString() + ": " + (it.bounds.firstOrNull()?.toKotlin() ?: "Any?")
+            } + freeTypeParameters
+            // Claude: the variant's serializer comes from the receiver's, which already carries the type arguments.
+            appendLine("@get:JvmName(\"path${simpleName}_$propName\") public val <${(listOf("ROOT") + typeParameters).joinToString()}> Optic<ROOT, $receiver>.$propName: Optic<ROOT, $variantReference> get() = asType(serializer.serializableOptions!!.first { it.name == \"${variant.serialName()}\" }.serializer as KSerializer<$variantReference>)")
+            if (typeParameters.isEmpty()) {
+                appendLine("public val $classReference.Companion.$propName: Optic<$receiver, $variantReference> get() = IdentityLens(serializerOrContextual<$receiver>()).$propName")
+            } else {
+                appendLine("public inline fun <${typeParameters.joinToString { "reified $it" }}> $classReference.Companion.$propName(): Optic<$receiver, $variantReference> = IdentityLens(serializerOrContextual<$receiver>()).$propName")
+            }
+        }
+    }
+
+    private fun KSType.isNothing(): Boolean =
+        !isMarkedNullable && declaration.qualifiedName?.asString() == "kotlin.Nothing"
+
+    private fun KSType.typeParameterNames(): Set<String> =
+        (declaration as? KSTypeParameter)?.let { setOf(it.name.asString()) }
+            ?: arguments.flatMapTo(HashSet()) { it.type?.resolve()?.typeParameterNames() ?: emptySet() }
 
     /**
      * The abstract properties of the sealed interface that every serializable variant has as a serialized field of
@@ -314,15 +378,13 @@ class TableGenerator(
         }
 
         if (declaration.typeParameters.isNotEmpty()) {
-            appendPathDeprecation("Lens<$typeReference>()", "com.lightningkite.services.database.optics.Lens")
-            appendLine(
-                "public inline fun <${
-                    declaration.typeParameters.joinToString(", ") {
-                        "reified " + it.name.asString() + ": " + (it.bounds.firstOrNull()
-                            ?.toKotlin() ?: "Any?")
-                    }
-                }> $classReference.Companion.path(): IdentityLens<$typeReference> = IdentityLens(com.lightningkite.services.database.serializerOrContextual<$typeReference>())"
-            )
+            // Claude: each companion function also gets this overload, which infers the serializers.
+            val reifiedPrefix = "public inline fun <${
+                declaration.typeParameters.joinToString(", ") {
+                    "reified " + it.name.asString() + ": " + (it.bounds.firstOrNull()?.toKotlin() ?: "Any?")
+                }
+            }> $classReference.Companion."
+            val inferredSerializers = declaration.typeParameters.joinToString { "serializerOrContextual<${it.name.asString()}>()" }
 
             fun appendGenericCompanionHelper(name: String) {
                 +"public fun"
@@ -343,55 +405,55 @@ class TableGenerator(
                 +"): "
             }
 
-            appendPathDeprecation(
-                "IdentityLens($classReference.serializer(${declaration.typeParameters.joinToString { it.name.asString().lowercase() }}))",
-                "com.lightningkite.services.database.optics.IdentityLens"
-            )
-            appendGenericCompanionHelper("path")
-            +"IdentityLens<$typeReference>"
-            +" = "
-            +"IdentityLens($classReference.Companion.serializer("
-            +declaration.typeParameters.joinToString { it.name.asString().lowercase() }
-            +"))"
-            appendLine()
+            val serializerArguments = declaration.typeParameters.joinToString { it.name.asString().lowercase() }
 
-            appendGenericCompanionHelper("fields")
-            +"Array<Field<$typeReference, *>> {\n"
-            +"  val serializer = $classReference.Companion.serializer("
-                +declaration.typeParameters.joinToString { it.name.asString().lowercase() }
-                +") as GeneratedSerializer<$typeReference>\n"
-            +"  return Array(${fields.size}) { index -> Field.Generated<$typeReference, Any?>(serializer, index) }\n"
-            +"}"
-            appendLine()
+            // Claude: a model field named `path` or `fields` takes that name instead.
+            if (fields.none { it.name == "path" }) {
+                appendPathDeprecation("Lens<$typeReference>()", "com.lightningkite.services.database.optics.Lens")
+                appendLine("${reifiedPrefix}path(): IdentityLens<$typeReference> = IdentityLens(serializerOrContextual<$typeReference>())")
+                appendPathDeprecation(
+                    "IdentityLens($classReference.serializer($serializerArguments))",
+                    "com.lightningkite.services.database.optics.IdentityLens"
+                )
+                appendGenericCompanionHelper("path")
+                +"IdentityLens<$typeReference>"
+                +" = "
+                +"IdentityLens($classReference.Companion.serializer($serializerArguments))"
+                appendLine()
+            }
 
+            if (fields.none { it.name == "fields" }) {
+                appendGenericCompanionHelper("fields")
+                +"Array<Field<$typeReference, *>> {\n"
+                +"  val serializer = $classReference.Companion.serializer($serializerArguments) as GeneratedSerializer<$typeReference>\n"
+                +"  return Array(${fields.size}) { index -> Field.Generated<$typeReference, Any?>(serializer, index) }\n"
+                +"}"
+                appendLine()
+                appendLine("${reifiedPrefix}fields(): Array<Field<$typeReference, *>> = $classReference.Companion.fields($inferredSerializers)")
+            }
+
+            val typeParameters = declaration.typeParameters.joinToString(", ") {
+                it.name.asString() + ": " + (it.bounds.firstOrNull()?.toKotlin() ?: "Any?")
+            }
             for ((index, field) in fields.withIndex()) {
                 val propName = field.name.replaceFirstChar {
                     if (it.isLowerCase()) it.titlecase(getDefault()) else it.toString()
                 }
-                val serPropName = "field$propName"
-
                 val prefix = declaration.safeLocalReference().camelCase().replace('.', '_')
+                val fieldType = "Field<$typeReference, ${field.kotlinType.toKotlin()}>"
+                val generatedField = "Field.Generated<$typeReference, ${field.kotlinType.toKotlin()}>"
 
+                appendGenericCompanionHelper(field.name)
+                +"$fieldType = $generatedField($classReference.Companion.serializer($serializerArguments) as GeneratedSerializer<$typeReference>, $index)"
+                appendLine()
+                appendLine("$reifiedPrefix${field.name}(): $fieldType = $classReference.Companion.${field.name}($inferredSerializers)")
+                appendLine("@Deprecated(\"Use IdentityLens(this).${field.name}\", ReplaceWith(\"IdentityLens(this).${field.name}\", \"com.lightningkite.services.database.optics.IdentityLens\"))")
                 appendInlinePropertyAnnotation()
-                appendLine(
-                    "@get:JvmName(\"${prefix}_field_$propName\") public val <${
-                        declaration.typeParameters.joinToString(", ") {
-                            it.name.asString() + ": " + (it.bounds.firstOrNull()
-                                ?.toKotlin() ?: "Any?")
-                        }
-                    }> KSerializer<${typeReference}>.$serPropName: Field<$typeReference, ${field.kotlinType.toKotlin()}> get() = Field.Generated(this as GeneratedSerializer<$typeReference>, $index)"
-                )
+                appendLine("@get:JvmName(\"${prefix}_field_$propName\") public val <$typeParameters> KSerializer<$typeReference>.field$propName: $fieldType get() = $generatedField(this as GeneratedSerializer<$typeReference>, $index)")
                 // Claude: a Lens overload too, so a path of fields stays statically a Lens.
                 for ((optic, jvmName) in listOf("Optic" to "path", "Lens" to "lens")) {
                     appendInlinePropertyAnnotation()
-                    appendLine(
-                        "@get:JvmName(\"${prefix}_${jvmName}_$propName\") public val <ROOT, ${
-                            declaration.typeParameters.joinToString(", ") {
-                                it.name.asString() + ": " + (it.bounds.firstOrNull()
-                                    ?.toKotlin() ?: "Any?")
-                            }
-                        }> $optic<ROOT, $typeReference>.${field.name}: $optic<ROOT, ${field.kotlinType.toKotlin()}> get() = this + this.serializer.$serPropName"
-                    )
+                    appendLine("@get:JvmName(\"${prefix}_${jvmName}_$propName\") public val <ROOT, $typeParameters> $optic<ROOT, $typeReference>.${field.name}: $optic<ROOT, ${field.kotlinType.toKotlin()}> get() = this + $generatedField(this.serializer as GeneratedSerializer<$typeReference>, $index)")
                 }
             }
         } else {

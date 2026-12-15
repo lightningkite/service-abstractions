@@ -21,11 +21,11 @@ class CheckedUpdateBsonTest {
 
     @Test
     fun checks_goIntoFilter() {
-        val update = Modification<LargeTestModel> {
-            it.int += 1
-            it.embeddedNullable.notNull.value1 assign "x"
-            it.intNullable.notNull += 1
-        }.bson(serializer, bson)
+        val update = modificationOf(
+            LargeTestModel.int incrementBy 1,
+            LargeTestModel.embeddedNullable.notNull.value1 assign "x",
+            LargeTestModel.intNullable.notNull incrementBy 1,
+        ).bson(serializer, bson)
         assertEquals(
             Document("\$inc", Document("int", BsonInt32(1)).append("intNullable", BsonInt32(1)))
                 .append("\$set", Document("embeddedNullable.value1", BsonString("x"))),
@@ -45,16 +45,16 @@ class CheckedUpdateBsonTest {
     // DocumentDB applies only the first array filter an element matches, so no element may match two.
     @Test
     fun withoutOverlappingArrayFilters_eachElementMatchesOneFilter() {
-        val update = Modification<NullableInListTestModel> {
-            it.items.forEach { it.embed1.notNull.value2 += 1 }
-            it.items.forEachIf(
-                condition = { it.name eq "a" },
-                modification = {
-                    it.name assign "changed"
-                    it.embed1.notNull.value1 assign "changed"
-                }
-            )
-        }.bson(NullableInListTestModel.serializer(), bson, overlappingArrayFilters = false)
+        val update = modificationOf(
+            NullableInListTestModel.items.updateEach(EmbeddedNullable.embed1.notNull.value2 incrementBy 1),
+            NullableInListTestModel.items.updateWhere(
+                EmbeddedNullable.name eq "a",
+                modificationOf(
+                    EmbeddedNullable.name assign "changed",
+                    EmbeddedNullable.embed1.notNull.value1 assign "changed",
+                )
+            ),
+        ).bson(NullableInListTestModel.serializer(), bson, overlappingArrayFilters = false)
         assertEquals(
             Document("\$inc", Document("items.$[f0].embed1.value2", BsonInt32(1)).append("items.$[f2].embed1.value2", BsonInt32(1)))
                 .append(

@@ -3,6 +3,7 @@
 ## [Unreleased - 1.0.0 candidate]
 
 ### Breaking Changes
+- **database-shared**: `SealedTypeDiscriminator` is a data class instead of a value class, with a `typeArgumentCount` beside `serialName`, so it can identify generic variants. Recompile dependents (binary-incompatible). Its serialized form is unchanged for non-generic variants, a bare serial name; a generic variant's is `"<serialName>#<count>"`. Condition and modification encodings are unchanged.
 - **database-processor**: In a multiplatform module, only `kspCommonMainKotlinMetadata` writes commonMain's generated fields; the target tasks (`kspKotlinJvm`, ...) no longer do. The module must have the processor on `kspCommonMainMetadata` and make its other KSP and compile tasks depend on that task, or the build fails with "The generated sources for commonMain are missing". Only `src/commonMain` and `src/commonTest` count as common. JVM-only modules are unaffected. See "Build Setup" in `docs/database-query-dsl.md`.
 - **ai-anthropic**, **ai-openai**: Terraform `TerraformNeed<LlmAccess.Settings>.anthropic()` and `.openai(baseUrl)` drop their `modelId` and `apiKey` parameters. The settings never chose a model (pass an `LlmModelId` per call), so a model id in the URL only misled readers. Each now declares a sensitive Terraform variable, `<need name>_anthropic_api_key` or `<need name>_openai_api_key`, supplied at apply time by the deployment's secret source, so the key no longer goes in code. Remove `modelId = ...` and `apiKey = ...` and put the key in the secret source under that name.
 - **ai-anthropic**, **ai-openai**: The base URL can go right after the scheme: `openai://http://localhost:1234/v1?apiKey=...`. Text there without its own `://` (a legacy model id) is still ignored; the `baseUrl` query parameter still works.
@@ -58,6 +59,8 @@
 - **email-inbound-imap**: Webhook POST retried 3× with 1s/2s/4s backoff.
 
 ### Bug Fixes
+- **database-shared**: Type checks on generic sealed variants (`asType`, `Condition.IfIsType`, `Modification.IfIsType`) always failed in Kotlin, printing `WARN! SealedTypeDiscriminator could not find a serializer`, because the variant's serializer was looked up without type arguments. Database queries were unaffected.
+- **database-shared**: `KSerializerKey` ignored the type arguments of generic sealed types, so `Condition.serializer` and `Modification.serializer` for `Result<Int>` could reuse the cached serializer for `Result<String>`.
 - **database-sql**: Collections nested inside a list or set element, struct-valued map entries, nullable struct elements, and sealed or self-referential elements were lost or failed to read back; they now round-trip.
 - **database-mongodb**: `forEach` (a per-element modification with no condition) produced an empty array filter, which MongoDB rejects; it now uses `$[]`.
 - **cache-redis**: CAS Lua script — sentinel for "no TTL" changed `nil` → `""`, and `if ARGV[2] then` (always true in Lua) fixed to `if ARGV[2] ~= ''`. Previously CAS-without-TTL called `PSETEX` with a bad arg.
@@ -87,9 +90,12 @@
 - **ai-anthropic**: Multiplatform, like `ai-openai`. New opt-in `directBrowserAccess` (URL `directBrowserAccess=true`, `anthropic(directBrowserAccess = true)`, constructor param) sends `anthropic-dangerous-direct-browser-access: true` so a web page can call Anthropic; the key is then visible to anyone using the page. `AnthropicLlmAccess` also takes an `httpClient`. New parameters on `AnthropicLlmAccess` and `anthropic(...)` are binary-incompatible: recompile dependents.
 - **ai-embedded**: Stops on cancel and on stop sequences, reports real token counts, streams reasoning separately on LiteRT-LM (`supportsReasoning` comes from the model file), and exposes `loadProgress`. Browser-only URL parameters `dtype`, `runtimeUrl` and `device`.
 - **telemetry-sentry**: `SentryTelemetryBackend` wraps another backend and also sends `reportError`s to Sentry: `sentry://<key>@<host>/<projectId>/<wrapped telemetry URL>`. Attributes become tags, the OTel trace ID is tagged `trace_id`, exception messages pass through `TelemetrySanitization`.
+- **database-processor**: Generic `@Queryable` classes get a companion function per field, in two forms: `Box.value(t)` taking the type arguments' serializers, and `Box.value<T>()` inferring them. `fields` gains a reified `fields<T>()` too. The generated `KSerializer<Box<T>>.fieldValue` extensions are deprecated; with only the class's serializer, use `IdentityLens(serializer).value`. A model property named `path` or `fields` now replaces the generated companion function of that name, as it already did for non-generic classes.
+- **database-processor**: Generic sealed types get an `as` optic for each `@Queryable` variant, such as `Optic<ROOT, Result<T>>.asOk` and a reified `Result.asOk<T>()`. Shared properties of generic sealed types are still not generated. A variant with a type parameter its supertype doesn't use is skipped.
+- **database-processor**: Warns when `@Queryable` is on a class that isn't a data, value or sealed class. Such a class compares by identity, so `eq` and `inside` on it match on some databases and not others.
 
 ### Removed
 - `cache-dynamodb-kmp` module (see Breaking Changes).
 
 ### Known Issues
-- (none currently tracked for 1.0.0)
+- **database-processor**, **database-shared**: A variant of a generic sealed type with a type parameter the supertype doesn't use (`Tagged<T, U> : Result<T>`) gets no `as` optic, and its `U` serializes as a polymorphic `Any`: values and conditions on it fail unless each `U` type is registered with `polymorphic(Any::class)`, which JSON doesn't allow for primitives. See "Nullable and Sealed Fields" in `docs/database-query-dsl.md`.

@@ -1,11 +1,84 @@
-@file:Suppress("PackageDirectoryMismatch")
+@file:Suppress("PackageDirectoryMismatch", "DEPRECATION")
+@file:MustUseReturnValues
 package com.lightningkite.services.database
 
 import com.lightningkite.services.database.optics.*
-
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
 import kotlin.jvm.JvmName
+
+public infix fun <K, T> Optic<K, T>.assign(value: T): Modification<K> =
+    mapModification(Modification.Assign(value))
+
+public infix fun <K, T : Comparable<T>> Optic<K, T>.coerceAtMost(value: T): Modification<K> =
+    mapModification(Modification.CoerceAtMost(value))
+
+public infix fun <K, T : Comparable<T>> Optic<K, T>.coerceAtLeast(value: T): Modification<K> =
+    mapModification(Modification.CoerceAtLeast(value))
+
+public infix fun <K, T : Number> Optic<K, T>.incrementBy(by: T): Modification<K> =
+    mapModification(Modification.Increment(by))
+
+public infix fun <K, T : Number> Optic<K, T>.multiplyBy(by: T): Modification<K> =
+    mapModification(Modification.Multiply(by))
+
+public infix fun <K, T> Optic<K, List<T>>.append(items: List<T>): Modification<K> =
+    mapModification(Modification.ListAppend(items))
+
+public infix fun <K, T> Optic<K, Set<T>>.append(items: Set<T>): Modification<K> =
+    mapModification(Modification.SetAppend(items))
+
+@JvmName("appendList")
+public infix fun <K, T> Optic<K, List<T>>.append(item: T): Modification<K> =
+    mapModification(Modification.ListAppend(listOf(item)))
+
+@JvmName("appendSet")
+public infix fun <K, T> Optic<K, Set<T>>.append(item: T): Modification<K> =
+    mapModification(Modification.SetAppend(setOf(item)))
+
+public infix fun <K, T> Optic<K, List<T>>.remove(items: List<T>): Modification<K> =
+    mapModification(Modification.ListRemoveInstances(items))
+
+public infix fun <K, T> Optic<K, Set<T>>.remove(items: Set<T>): Modification<K> =
+    mapModification(Modification.SetRemoveInstances(items))
+
+@JvmName("removeList")
+public infix fun <K, T> Optic<K, List<T>>.remove(item: T): Modification<K> =
+    mapModification(Modification.ListRemoveInstances(listOf(item)))
+
+@JvmName("removeSet")
+public infix fun <K, T> Optic<K, Set<T>>.remove(item: T): Modification<K> =
+    mapModification(Modification.SetRemoveInstances(setOf(item)))
+
+@JvmName("removeWhereList")
+public fun <K, T> Optic<K, List<T>>.removeWhere(condition: Condition<T>): Modification<K> =
+    mapModification(Modification.ListRemove(condition))
+
+@JvmName("removeWhereSet")
+public fun <K, T> Optic<K, Set<T>>.removeWhere(condition: Condition<T>): Modification<K> =
+    mapModification(Modification.SetRemove(condition))
+
+@JvmName("updateEachList")
+public fun <K, T> Optic<K, List<T>>.updateEach(modification: Modification<T>): Modification<K> =
+    mapModification(Modification.ListPerElement(Condition.Always, modification))
+
+@JvmName("updateEachSet")
+public fun <K, T> Optic<K, Set<T>>.updateEach(modification: Modification<T>): Modification<K> =
+    mapModification(Modification.SetPerElement(Condition.Always, modification))
+
+@JvmName("updateWhereList")
+public fun <K, T> Optic<K, List<T>>.updateWhere(
+    condition: Condition<T>,
+    modification: Modification<T>,
+): Modification<K> =
+    mapModification(Modification.ListPerElement(condition, modification))
+
+@JvmName("updateWhereSet")
+public fun <K, T> Optic<K, Set<T>>.updateWhere(
+    condition: Condition<T>,
+    modification: Modification<T>,
+): Modification<K> =
+    mapModification(Modification.SetPerElement(condition, modification))
 
 public inline fun <reified T> Modification(setup: ModificationBuilder<T>.(Lens<T, T>) -> Unit): Modification<T> {
     return ModificationBuilder<T>().apply {
@@ -22,6 +95,7 @@ public inline fun <T> Modification(
     }.build()
 }
 
+@Deprecated("Use Modification.Chain(this, other)")
 public inline fun <reified T> Modification<T>.and(setup: ModificationBuilder<T>.(Lens<T, T>) -> Unit): Modification<T> {
     return ModificationBuilder<T>().apply {
         this.modifications.add(this@and)
@@ -29,12 +103,12 @@ public inline fun <reified T> Modification<T>.and(setup: ModificationBuilder<T>.
     }.build()
 }
 
+@Deprecated("Build modifications directly from optics, e.g. `User.path.age assign 25`.")
 public class ModificationBuilder<K> {
     public val modifications: ArrayList<Modification<K>> = ArrayList()
     public fun add(modification: Modification<K>) {
         modifications.add(modification)
     }
-
     public fun build(): Modification<K> {
         return if (modifications.size == 1) modifications[0]
         else Modification.Chain(modifications)

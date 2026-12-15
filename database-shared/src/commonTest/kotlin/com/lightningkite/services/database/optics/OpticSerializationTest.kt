@@ -167,8 +167,8 @@ class OpticSerializationTest {
     fun sealedTypeSharedPropertyInsideVariantPath() {
         val serializer = AnyOpticSerializer(Shape.serializer())
         // Square sits under the nested sealed Polygon, but is still a direct variant of Shape's serializer.
-        val optic = Shape.path.asSquare.label
+        val optic = Shape.asSquare.label
         assertEquals(optic, serializer.fromString(serializer.asString(optic)))
-        assertEquals(Shape.path.asSquare.other, serializer.fromString(serializer.asString(Shape.path.asSquare.other)))
+        assertEquals(Shape.asSquare.other, serializer.fromString(serializer.asString(Shape.asSquare.other)))
     }
 }

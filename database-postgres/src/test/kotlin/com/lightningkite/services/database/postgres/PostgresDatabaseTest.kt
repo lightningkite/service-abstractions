@@ -60,18 +60,18 @@ class BasicTest() {
             collection.insertOne(t)
             assertEquals(t, collection.find(Condition.Always).firstOrNull())
             assertEquals(t, collection.find(Condition { it.byte eq 0 }).firstOrNull())
-            assertEquals(t.byte, collection.updateOne(Condition.Always, Modification { it.byte += 1 }).old?.byte)
+            assertEquals(t.byte, collection.updateOne(Condition.Always, LargeTestModel.byte incrementBy 1).old?.byte)
             assertEquals(
                 t.byte.plus(1).toByte(),
-                collection.updateOne(Condition.Always, Modification { it.byte += 1 }).old?.byte
+                collection.updateOne(Condition.Always, LargeTestModel.byte incrementBy 1).old?.byte
             )
             assertEquals(
                 t.byte.plus(2).toByte(),
-                collection.updateOne(Condition.Always, Modification { it.byte += 1 }).old?.byte
+                collection.updateOne(Condition.Always, LargeTestModel.byte incrementBy 1).old?.byte
             )
             assertEquals(
                 t.byte.plus(3).toByte(),
-                collection.updateOne(Condition.Always, Modification { it.byte += 1 }).old?.byte
+                collection.updateOne(Condition.Always, LargeTestModel.byte incrementBy 1).old?.byte
             )
         }
     }
@@ -154,7 +154,7 @@ class PostgresRetrievalTest {
         val higher = LargeTestModel(instant = Instant.fromEpochMilliseconds(15000L))
         val middle = LargeTestModel(instant = Instant.fromEpochMilliseconds(10000L))
         collection.insertMany(listOf(lower, higher, middle))
-        val result = collection.find(Condition.Always, orderBy = sort { it.instant.ascending() }).toList()
+        val result = collection.find(Condition.Always, orderBy = LargeTestModel.instant.ascending()).toList()
         println(result)
         assertEquals(result.size, 3)
         assertEquals(result[0], lower)

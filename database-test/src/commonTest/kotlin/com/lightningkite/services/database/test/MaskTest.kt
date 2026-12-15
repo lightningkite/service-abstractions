@@ -36,9 +36,9 @@ class MaskTest {
 
     @Test
     fun modification() {
-        val matchingMod = Modification<LargeTestModel> { it.embedded.value1 assign "" }
-        val notMatchingModA = Modification<LargeTestModel> { it.embedded.value2 assign 2 }
-        val notMatchingModB = Modification<LargeTestModel> { it.int assign 2 }
+        val matchingMod = LargeTestModel.embedded.value1 assign ""
+        val notMatchingModA = LargeTestModel.embedded.value2 assign 2
+        val notMatchingModB = LargeTestModel.int assign 2
 
         val mask = updateRestrictions<LargeTestModel> { it.embedded.value1 requires it.never() }
 
@@ -56,9 +56,9 @@ class MaskTest {
             )
         }
 
-        assertTrue(mask(Modification { it.embedded.value2 assign 5 }) is Condition.Always)
-        assertTrue(mask(Modification { it.embedded.value2 assign 4 }) is Condition.Never)
-        assertTrue(mask(Modification { it.embedded.value2 += 4 }) is Condition.Never)
+        assertTrue(mask(LargeTestModel.embedded.value2 assign 5) is Condition.Always)
+        assertTrue(mask(LargeTestModel.embedded.value2 assign 4) is Condition.Never)
+        assertTrue(mask(LargeTestModel.embedded.value2 incrementBy 4) is Condition.Never)
     }
 
     @Test

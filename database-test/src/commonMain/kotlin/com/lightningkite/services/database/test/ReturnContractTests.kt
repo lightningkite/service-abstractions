@@ -48,7 +48,7 @@ abstract class ReturnContractTests {
 
         val change = collection.updateOne(
             Condition { it.int eq 1 },
-            Modification { it.string assign "after" },
+            LargeTestModel.string assign "after",
         )
 
         assertEquals(original, change.old)
@@ -63,7 +63,7 @@ abstract class ReturnContractTests {
 
         val matching = Condition<LargeTestModel> { it.int gt 3 }
         val before = collection.find(matching).toList().toSet()
-        val changes = collection.updateMany(matching, Modification { it.boolean assign true })
+        val changes = collection.updateMany(matching, LargeTestModel.boolean assign true)
 
         assertEquals(3, changes.changes.size)
         assertEquals(before, changes.changes.map { it.old!! }.toSet())
@@ -81,7 +81,7 @@ abstract class ReturnContractTests {
         b.insert(rows)
 
         val matching = Condition<LargeTestModel> { it.int gt 3 }
-        val mark = Modification<LargeTestModel> { it.boolean assign true }
+        val mark = LargeTestModel.boolean assign true
         assertEquals(a.updateMany(matching, mark).changes.size, b.updateManyIgnoringResult(matching, mark))
     }
 
@@ -116,7 +116,7 @@ abstract class ReturnContractTests {
         val collection = table("rct_upsertInsert")
         val model = LargeTestModel(int = 1)
 
-        val result = collection.upsertOne(Condition { it._id eq model._id }, Modification { it.boolean assign true }, model)
+        val result = collection.upsertOne(Condition { it._id eq model._id }, LargeTestModel.boolean assign true, model)
 
         assertNull(result.old, "nothing existed, so there is no old row to report")
         assertEquals(model, result.new)
@@ -131,7 +131,7 @@ abstract class ReturnContractTests {
 
         val result = collection.upsertOne(
             Condition { it._id eq model._id },
-            Modification { it.boolean assign true },
+            LargeTestModel.boolean assign true,
             LargeTestModel(int = 99),
         )
 
@@ -144,7 +144,7 @@ abstract class ReturnContractTests {
     fun upsertOneIgnoringResult_reportsWhetherARowExisted() = runTest {
         val collection = table("rct_upsertIgnoring")
         val model = LargeTestModel(int = 1)
-        val mark = Modification<LargeTestModel> { it.boolean assign true }
+        val mark = LargeTestModel.boolean assign true
 
         assertEquals(false, collection.upsertOneIgnoringResult(Condition { it._id eq model._id }, mark, model))
         assertEquals(true, collection.upsertOneIgnoringResult(Condition { it._id eq model._id }, mark, model))
@@ -155,7 +155,7 @@ abstract class ReturnContractTests {
     fun upsertOne_withEmptyModificationStillInserts() = runTest {
         val collection = table("rct_upsertEmpty")
         val model = LargeTestModel(int = 1)
-        val nothing = modification<LargeTestModel> { }
+        val nothing = modificationOf<LargeTestModel>()
 
         val inserted = collection.upsertOne(condition { it._id eq model._id }, nothing, model)
         assertNull(inserted.old)
@@ -172,7 +172,7 @@ abstract class ReturnContractTests {
     fun upsertOneIgnoringResult_withEmptyModificationStillInserts() = runTest {
         val collection = table("rct_upsertIgnoringEmpty")
         val model = LargeTestModel(int = 1)
-        val nothing = modification<LargeTestModel> { }
+        val nothing = modificationOf<LargeTestModel>()
 
         assertEquals(false, collection.upsertOneIgnoringResult(condition { it._id eq model._id }, nothing, model))
         assertEquals(model, collection.findOne(condition { it._id eq model._id }))

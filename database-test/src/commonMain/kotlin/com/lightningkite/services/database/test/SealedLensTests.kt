@@ -1,6 +1,7 @@
 package com.lightningkite.services.database.test
 
 import com.lightningkite.services.database.*
+import com.lightningkite.services.database.comparatorOrNull
 import com.lightningkite.services.database.optics.*
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -39,6 +40,8 @@ abstract class SealedLensTests {
         collection.updateOneById(item._id, modification)
         assertEquals(modification(item), collection.get(item._id))
     }
+
+
 
     // region conditions
 
@@ -141,7 +144,7 @@ abstract class SealedLensTests {
                 SealedLensTestModel(notifications = listOf(Notification.Email("welcome", 1), Notification.Push("promo", 1))),
                 SealedLensTestModel(notifications = listOf()),
             ),
-            Condition { it.notifications.any { it.title eq "promo" } }
+            SealedLensTestModel.notifications.any(Lens<Notification>().title eq "promo")
         )
     }
 
@@ -154,7 +157,7 @@ abstract class SealedLensTests {
                 SealedLensTestModel(notifications = listOf(Notification.Email("c", 1), Notification.Push("d", 3))),
                 SealedLensTestModel(notifications = listOf()),
             ),
-            Condition { it.notifications.all { it.priority gte 2 } }
+            SealedLensTestModel.notifications.all(Lens<Notification>().priority gte 2)
         )
     }
 
@@ -171,7 +174,7 @@ abstract class SealedLensTests {
         collection.insert(items)
         // `_id` breaks ties so the order is fully defined.
         val fullOrder = orderBy + SortPart(Lens<SealedLensTestModel>()._id)
-        val expected = items.sortedWith(fullOrder.comparator!!)
+        val expected = items.sortedWith(fullOrder.comparatorOrNull()!!)
         assertEquals(expected, collection.find(Condition.Always, orderBy = fullOrder).toList())
     }
 
@@ -203,7 +206,7 @@ abstract class SealedLensTests {
             modificationTest(
                 SealedLensTestModel(notification = notification),
                 "test_shared_assign_$index",
-                Modification { it.notification.title assign "changed" }
+                SealedLensTestModel.notification.title assign "changed"
             )
         }
     }
@@ -214,7 +217,7 @@ abstract class SealedLensTests {
             modificationTest(
                 SealedLensTestModel(notification = notification),
                 "test_shared_increment_$index",
-                Modification { it.notification.priority += 10 }
+                SealedLensTestModel.notification.priority incrementBy 10
             )
         }
     }
@@ -224,10 +227,10 @@ abstract class SealedLensTests {
         modificationTest(
             SealedLensTestModel(notification = Notification.Sms("code", 2, "555-0101")),
             "test_shared_multiple_fields",
-            Modification {
-                it.notification.title assign "changed"
-                it.notification.priority += 1
-            }
+            modificationOf(
+                SealedLensTestModel.notification.title assign "changed",
+                SealedLensTestModel.notification.priority incrementBy 1,
+            )
         )
     }
 
@@ -236,10 +239,10 @@ abstract class SealedLensTests {
         modificationTest(
             SealedLensTestModel(notification = Notification.Email("a", 1, true, "x@example.com")),
             "test_shared_withVariantModification",
-            Modification {
-                it.notification.title assign "changed"
-                it.notification.asEmail.address assign "y@example.com"
-            }
+            modificationOf(
+                SealedLensTestModel.notification.title assign "changed",
+                SealedLensTestModel.notification.asEmail.address assign "y@example.com",
+            )
         )
     }
 
@@ -248,7 +251,7 @@ abstract class SealedLensTests {
         modificationTest(
             SealedLensTestModel(notificationNullable = Notification.Push("promo", 1)),
             "test_shared_notNull_assign",
-            Modification { it.notificationNullable.notNull.title assign "changed" }
+            SealedLensTestModel.notificationNullable.notNull.title assign "changed"
         )
     }
 
@@ -257,7 +260,7 @@ abstract class SealedLensTests {
         modificationTest(
             SealedLensTestModel(notificationNullable = null),
             "test_shared_notNull_assign_null",
-            Modification { it.notificationNullable.notNull.title assign "changed" }
+            SealedLensTestModel.notificationNullable.notNull.title assign "changed"
         )
     }
 
@@ -266,7 +269,7 @@ abstract class SealedLensTests {
         modificationTest(
             SealedLensTestModel(notifications = notifications),
             "test_shared_list_forEach",
-            Modification { it.notifications.forEach { it.priority += 1 } }
+            SealedLensTestModel.notifications.updateEach(Notification.path.priority incrementBy 1)
         )
     }
 
@@ -275,12 +278,10 @@ abstract class SealedLensTests {
         modificationTest(
             SealedLensTestModel(notifications = notifications),
             "test_shared_list_forEachIf",
-            Modification {
-                it.notifications.forEachIf(
-                    condition = { it.title eq "welcome" },
-                    modification = { it.priority assign 0 }
-                )
-            }
+            SealedLensTestModel.notifications.updateWhere(
+                Notification.path.title eq "welcome",
+                Notification.path.priority assign 0,
+            )
         )
     }
 
@@ -290,7 +291,7 @@ abstract class SealedLensTests {
         val items = notifications.map { SealedLensTestModel(notification = it) }
         collection.insert(items)
         val condition = Condition<SealedLensTestModel> { it.notification.title eq "welcome" }
-        val modification = Modification<SealedLensTestModel> { it.notification.priority += 100 }
+        val modification = SealedLensTestModel.notification.priority incrementBy 100
         collection.updateMany(condition, modification)
         val expected = items.map { if (condition(it)) modification(it) else it }.sortedBy { it._id }
         assertEquals(expected, collection.find(Condition.Always).toList().sortedBy { it._id })

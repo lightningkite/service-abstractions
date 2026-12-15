@@ -94,6 +94,8 @@ public sealed class Modification<T> {
 
     @Serializable(ModificationChainSerializer::class)
     public data class Chain<T>(val modifications: List<Modification<T>>) : Modification<T>() {
+        public constructor(vararg modifications: Modification<T>) : this(modifications.toList())
+
         override val isNothing: Boolean
             get() = modifications.all { it.isNothing }
 
@@ -108,6 +110,7 @@ public sealed class Modification<T> {
      */
     @Serializable(ModificationIfNotNullSerializer::class)
     public data class IfNotNull<T>(val modification: Modification<T>) : Modification<T?>() {
+        override val isNothing: Boolean get() = modification.isNothing
         override fun invoke(on: T?): T? = on?.let { modification(it) }
         override fun toString(): String = "?$modification"
     }
@@ -121,6 +124,8 @@ public sealed class Modification<T> {
             serializer: KSerializer<V>,
             modification: Modification<V>
         ) : this(SealedTypeDiscriminator(serializer), modification)
+
+        override val isNothing: Boolean get() = modification.isNothing
 
         override fun invoke(on: T): T = discriminator.handle(on,
             matchFail = { on },
@@ -150,30 +155,35 @@ public sealed class Modification<T> {
 
     @Serializable(ModificationIncrementSerializer::class)
     public data class Increment<T : Number>(val by: T) : Modification<T>() {
+        override val isNothing: Boolean get() = by.toDouble() == 0.0
         override fun invoke(on: T): T = on + by
         override fun toString(): String = " += $by"
     }
 
     @Serializable(ModificationMultiplySerializer::class)
     public data class Multiply<T : Number>(val by: T) : Modification<T>() {
+        override val isNothing: Boolean get() = by.toDouble() == 1.0
         override fun invoke(on: T): T = on * by
         override fun toString(): String = " *= $by"
     }
 
     @Serializable(ModificationListAppendSerializer::class)
     public data class ListAppend<T>(val items: List<T>) : Modification<List<T>>() {
+        override val isNothing: Boolean get() = items.isEmpty()
         override fun invoke(on: List<T>): List<T> = on + items
         override fun toString(): String = " += $items"
     }
 
     @Serializable(ModificationListRemoveSerializer::class)
     public data class ListRemove<T>(val condition: Condition<T>) : Modification<List<T>>() {
+        override val isNothing: Boolean get() = condition is Condition.Never
         override fun invoke(on: List<T>): List<T> = on.filter { !condition(it) }
         override fun toString(): String = ".removeAll { it.$condition }"
     }
 
     @Serializable(ModificationListRemoveInstancesSerializer::class)
     public data class ListRemoveInstances<T>(val items: List<T>) : Modification<List<T>>() {
+        override val isNothing: Boolean get() = items.isEmpty()
         override fun invoke(on: List<T>): List<T> = on - items
         override fun toString(): String = " -= $items"
     }
@@ -183,24 +193,28 @@ public sealed class Modification<T> {
         val condition: Condition<T>,
         val modification: Modification<T>
     ) : Modification<List<T>>() {
+        override val isNothing: Boolean get() = condition is Condition.Never || modification.isNothing
         override fun invoke(on: List<T>): List<T> = on.map { if (condition(it)) modification(it) else it }
         override fun toString(): String = ".map { if (it.$condition) it.$modification }"
     }
 
     @Serializable(ModificationSetAppendSerializer::class)
     public data class SetAppend<T>(val items: Set<T>) : Modification<Set<T>>() {
+        override val isNothing: Boolean get() = items.isEmpty()
         override fun invoke(on: Set<T>): Set<T> = (on + items)
         override fun toString(): String = " += $items"
     }
 
     @Serializable(ModificationSetRemoveSerializer::class)
     public data class SetRemove<T>(val condition: Condition<T>) : Modification<Set<T>>() {
+        override val isNothing: Boolean get() = condition is Condition.Never
         override fun invoke(on: Set<T>): Set<T> = on.filter { !condition(it) }.toSet()
         override fun toString(): String = ".removeAll { it.$condition }"
     }
 
     @Serializable(ModificationSetRemoveInstancesSerializer::class)
     public data class SetRemoveInstances<T>(val items: Set<T>) : Modification<Set<T>>() {
+        override val isNothing: Boolean get() = items.isEmpty()
         override fun invoke(on: Set<T>): Set<T> = on - items
         override fun toString(): String = " -= $items"
     }
@@ -210,12 +224,14 @@ public sealed class Modification<T> {
         val condition: Condition<T>,
         val modification: Modification<T>
     ) : Modification<Set<T>>() {
+        override val isNothing: Boolean get() = condition is Condition.Never || modification.isNothing
         override fun invoke(on: Set<T>): Set<T> = on.map { if (condition(it)) modification(it) else it }.toSet()
         override fun toString(): String = ".map { if (it.$condition) it.$modification }"
     }
 
     public data class OnField<K, V>(val key: Field<K, V>, val modification: Modification<V>) :
         Modification<K>() {
+        override val isNothing: Boolean get() = modification.isNothing
         override fun invoke(on: K): K = key.setCopy(on, modification(key.get(on)))
         override fun toString(): String {
             return if (modification is OnField<*, *>)
@@ -225,6 +241,22 @@ public sealed class Modification<T> {
             else
                 "${key.name}$modification"
         }
+    }
+}
+
+public fun <T> modificationOf(vararg modifications: Modification<T>): Modification<T> =
+    when (modifications.size) {
+        0 -> Modification.Nothing()
+        1 -> modifications[0]
+        else -> Modification.Chain(*modifications)
+    }
+
+public fun <T> modificationOfNotNull(vararg modifications: Modification<T>?): Modification<T> {
+    val list = modifications.filterNotNull()
+    return when (list.size) {
+        0 -> Modification.Nothing()
+        1 -> list[0]
+        else -> Modification.Chain(list)
     }
 }
 

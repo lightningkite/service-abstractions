@@ -292,6 +292,22 @@ Every backend leaves a null (or missing) value untouched, and memory and MongoDB
 untouched (Postgres and SQL don't support `asType` yet). On MongoDB, a row where some `notNull`/`asType`
 step fails isn't matched, so none of the modification applies to it.
 
+Variants of a generic sealed type get `as` optics too, such as `Result.asOk<Int>()` for
+`Ok<T> : Result<T>`, but no lenses for shared properties.
+
+> **Warning:** a variant with a type parameter its sealed supertype doesn't use, like `Tagged<T, U> : Result<T>`,
+> gets no `as` optic, and kotlinx.serialization serializes its `U` as a polymorphic `Any`. Its values, and any
+> condition or modification on its `U` fields, fail to serialize unless each type used for `U` is registered:
+>
+> ```kotlin
+> val module = SerializersModule { polymorphic(Any::class) { subclass(Tag::class) } }
+> val asTagged = Lens(Result.serializer(Int.serializer()))
+>     .asType(Tagged.serializer(Int.serializer(), PolymorphicSerializer(Any::class)))
+> ```
+>
+> JSON can't register primitives such as `String` or `Int` this way, so use classes for `U`. Build the optic with
+> `PolymorphicSerializer(Any::class)` for `U`, as above, so decoded conditions equal the ones you built.
+
 ### Map Modifications
 
 ```kotlin
