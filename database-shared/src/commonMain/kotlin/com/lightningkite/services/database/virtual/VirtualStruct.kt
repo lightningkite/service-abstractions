@@ -187,7 +187,11 @@ public data class VirtualStruct(
             while (true) {
                 val index = s.decodeElementIndex(descriptor)
                 if (index == CompositeDecoder.DECODE_DONE) break
-                if (index == CompositeDecoder.UNKNOWN_NAME) break
+                // Formats that can skip an unknown key (Json with ignoreUnknownKeys, BSON) do it themselves and never
+                // return UNKNOWN_NAME. One that returns it may not have consumed the value, and a serializer has no way
+                // to skip one, so fail as compiled serializers do rather than drop the remaining fields.
+                if (index == CompositeDecoder.UNKNOWN_NAME)
+                    throw SerializationException("$serialName has no field matching an element in the input, and the format reported it instead of skipping it")
                 val f = structFields[index]
                 if (f.type.isNullable) {
                     values[index] = s.decodeNullableSerializableElement(
@@ -221,7 +225,11 @@ public data class VirtualStruct(
                 val v = value.values[index]
                 if (v != skipSerializationIfEqual[index] || s.shouldEncodeElementDefault(descriptor, index)) {
                     val ser = serializers[index]
-                    s.encodeSerializableElement(descriptor, index, ser, v)
+                    // Compiled serializers write nullable properties this way, and formats depend on it: MapFormat
+                    // only writes a nullable embedded class's `exists` marker from encodeNullableSerializableValue.
+                    @Suppress("UNCHECKED_CAST")
+                    if (structFields[index].type.isNullable) s.encodeNullableSerializableElement(descriptor, index, ser as KSerializer<Any>, v)
+                    else s.encodeSerializableElement(descriptor, index, ser, v)
                 }
             }
             s.endStructure(descriptor)

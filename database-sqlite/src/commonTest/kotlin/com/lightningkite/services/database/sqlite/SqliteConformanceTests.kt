@@ -28,6 +28,7 @@ class SqliteSingleRowOperationTests : SingleRowOperationTests() { override val d
 class SqliteSortTest : SortTest() { override val database: Database = freshDatabase() }
 class SqliteSealedLensTests : SealedLensTests() { override val database: Database = freshDatabase() }
 class SqliteSealedPathTests : SealedPathTests() { override val database: Database = freshDatabase() }
+class SqliteVirtualModelTests : VirtualModelTests() { override val database: Database = freshDatabase() }
 
 class SqliteConformanceCoverageTest {
     @Test
