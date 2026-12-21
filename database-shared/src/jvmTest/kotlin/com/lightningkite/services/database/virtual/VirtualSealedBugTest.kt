@@ -170,8 +170,8 @@ class VirtualSealedBugTest {
         @SerialName("BugTest.Idle")
         data object Idle : Status
         @Serializable
-        @SerialName("BugTest.Busy")
-        data class Busy(val job: String) : Status
+        @SerialName("BugTest.Working")
+        data class Working(val job: String) : Status
     }
 
     @Test
@@ -190,13 +190,28 @@ class VirtualSealedBugTest {
         registry.registerVirtualDeep(serializer<Status>())
         val concrete = registry[serializer<Status>().descriptor.serialName, arrayOf()] as VirtualSealed.Concrete
 
-        listOf(Status.Idle, Status.Busy("haul")).forEach { original ->
+        listOf(Status.Idle, Status.Working("haul")).forEach { original ->
             val realJson = json.encodeToString(serializer<Status>(), original)
             val vi = json.decodeFromString(concrete, realJson)
             val reEncoded = json.encodeToString(concrete, vi)
             val decoded = json.decodeFromString(serializer<Status>(), reEncoded)
             assertEquals(original, decoded, "Full round-trip must preserve $original")
         }
+    }
+
+    // kotlinx orders sealed options by serial name, so "BugTest.Idle" is the first option and the default.
+    @Test
+    fun `object subclass as the first option is the default and encodes like the real one`() {
+        val registry = SerializationRegistry(EmptySerializersModule())
+        registry.registerVirtualDeep(serializer<Status>())
+        val concrete = registry[serializer<Status>().descriptor.serialName, arrayOf()] as VirtualSealed.Concrete
+
+        val default = concrete.default
+        assertEquals("BugTest.Idle", default.option.name)
+        assertEquals(
+            json.parseToJsonElement(json.encodeToString(serializer<Status>(), Status.Idle)),
+            json.parseToJsonElement(json.encodeToString(concrete, default)),
+        )
     }
 
     // ── KSerializerWithDefault conformance ──────────────────────────────────────
