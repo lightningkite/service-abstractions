@@ -162,6 +162,43 @@ class VirtualSealedBugTest {
         }
     }
 
+    // ── Object subtypes ─────────────────────────────────────────────────────────
+
+    @Serializable
+    sealed interface Status {
+        @Serializable
+        @SerialName("BugTest.Idle")
+        data object Idle : Status
+        @Serializable
+        @SerialName("BugTest.Busy")
+        data class Busy(val job: String) : Status
+    }
+
+    @Test
+    fun `object subclass registers as a VirtualStruct with no fields`() {
+        val registry = SerializationRegistry(EmptySerializersModule())
+        registry.registerVirtualDeep(serializer<Status>())
+
+        val idle = registry.virtualTypes["BugTest.Idle"]
+        assertTrue(idle is VirtualStruct, "Idle should be registered as a VirtualStruct, was $idle")
+        assertTrue(idle.fields.isEmpty())
+    }
+
+    @Test
+    fun `roundtrip - sealed type with an object subclass preserves value`() {
+        val registry = SerializationRegistry(EmptySerializersModule())
+        registry.registerVirtualDeep(serializer<Status>())
+        val concrete = registry[serializer<Status>().descriptor.serialName, arrayOf()] as VirtualSealed.Concrete
+
+        listOf(Status.Idle, Status.Busy("haul")).forEach { original ->
+            val realJson = json.encodeToString(serializer<Status>(), original)
+            val vi = json.decodeFromString(concrete, realJson)
+            val reEncoded = json.encodeToString(concrete, vi)
+            val decoded = json.decodeFromString(serializer<Status>(), reEncoded)
+            assertEquals(original, decoded, "Full round-trip must preserve $original")
+        }
+    }
+
     // ── KSerializerWithDefault conformance ──────────────────────────────────────
 
     /**
