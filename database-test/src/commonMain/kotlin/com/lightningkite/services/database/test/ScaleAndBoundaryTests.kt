@@ -126,6 +126,23 @@ abstract class ScaleAndBoundaryTests {
         assertEquals((BULK until 2 * BULK).toList(), collection.all().map { it.int }.sorted())
     }
 
+    @Test
+    fun interceptChangePerInstance_changesRowsItMovesInAnIndexOnce() = runTest {
+        val collection = table("sbt_interceptMove")
+        collection.insert((0 until BULK).map { LargeTestModel(int = it) })
+        val intercepted = collection.interceptChangePerInstance { _, modification -> modification }
+        collection.assertMovedOnce(intercepted.updateMany(stillMatchingAfterIncrement, movePastEveryOtherRow).changes)
+    }
+
+    @Test
+    fun interceptChangePerInstance_ignoringResultChangesRowsItMovesInAnIndexOnce() = runTest {
+        val collection = table("sbt_interceptMoveIgnoringResult")
+        collection.insert((0 until BULK).map { LargeTestModel(int = it) })
+        val intercepted = collection.interceptChangePerInstance { _, modification -> modification }
+        assertEquals(BULK, intercepted.updateManyIgnoringResult(stillMatchingAfterIncrement, movePastEveryOtherRow))
+        assertEquals((BULK until 2 * BULK).toList(), collection.all().map { it.int }.sorted())
+    }
+
     // endregion
 
     // region nested structures

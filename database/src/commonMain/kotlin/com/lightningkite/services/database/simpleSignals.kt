@@ -788,9 +788,10 @@ public inline fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.intercep
             if (!includeMassUpdates) return wraps.updateMany(condition, modification)
             val all = ArrayList<EntryChange<Model>>()
             val field = serializer._id()
-            wraps.find(condition).collect {
-                val altMod = interceptor(it, modification)
-                val id = field.get(it)
+            // Read fully before writing: a write that moves a row ahead in the scanned index makes the find return it again.
+            for (current in wraps.find(condition).toList().distinctBy { it._id }) {
+                val altMod = interceptor(current, modification)
+                val id = current._id
                 all.add(wraps.updateOne((IdentityLens(serializer) + field).eq(id), altMod))
             }
             return CollectionChanges(all)
@@ -803,9 +804,9 @@ public inline fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.intercep
             if (!includeMassUpdates) return wraps.updateManyIgnoringResult(condition, modification)
             var count = 0
             val field = serializer._id()
-            wraps.find(condition).collect {
-                val altMod = interceptor(it, modification)
-                val id = field.get(it)
+            for (current in wraps.find(condition).toList().distinctBy { it._id }) {
+                val altMod = interceptor(current, modification)
+                val id = current._id
                 if (wraps.updateOneIgnoringResult((IdentityLens(serializer) + field).eq(id), altMod)) count++
             }
             return count
