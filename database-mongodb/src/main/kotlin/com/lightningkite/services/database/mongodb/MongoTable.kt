@@ -38,8 +38,8 @@ import kotlin.reflect.KClass
 internal const val DRAINED_BATCH_SIZE = 1001
 
 /**
- * For flows given to callers.  Smaller because Mongo drops a cursor left idle for 10 minutes, and it is idle while the
- * caller works through a batch.
+ * For flows given to callers.  Smaller because Mongo drops a cursor once its session has gone unused for 30 minutes, and
+ * nothing uses it while the caller works through a batch.
  */
 internal const val STREAMED_BATCH_SIZE = 251
 

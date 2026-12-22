@@ -57,7 +57,7 @@
 - **files-clamav**: ClamAV client cached and reused; invalidated on scan/connection exception.
 - **sms-twilio**: `send()` retries on HTTP 429/5xx with 1s/2s/4s backoff. **Note**: no idempotency key — 5xx-after-accept may duplicate SMS.
 - **email-inbound-imap**: Webhook POST retried 3× with 1s/2s/4s backoff.
-- **database-mongodb**: Reads fetch more rows per round trip: 251 for results streamed to the caller (`find`, `findPartial`, `findByTextIndex`, `export`) and 1001 where the driver collects them itself (`updateMany`, `deleteMany`, `groupCount`, `groupAggregate`). It was 64. Code that stops collecting early should pass `limit`, and code that takes over 2 seconds per row on results past 251 rows should collect to a list first: MongoDB drops cursors idle for 10 minutes.
+- **database-mongodb**: Reads fetch more rows per round trip: 251 for results streamed to the caller (`find`, `findPartial`, `findByTextIndex`, `export`) and 1001 where the driver collects them itself (`updateMany`, `deleteMany`, `groupCount`, `groupAggregate`). It was 64. Code that stops collecting early should pass `limit`, and code that takes over 7 seconds per row on results past 251 rows should collect to a list first: MongoDB drops a cursor once its session has gone unused for 30 minutes.
 - **database-mongodb**: Decoding a row takes about a third less CPU and half the memory.
 
 ### Bug Fixes
