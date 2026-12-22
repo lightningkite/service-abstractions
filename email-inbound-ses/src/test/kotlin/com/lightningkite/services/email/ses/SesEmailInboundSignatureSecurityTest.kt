@@ -196,4 +196,32 @@ class SesEmailInboundSignatureSecurityTest {
             "Expected CN-mismatch rejection, got: ${ex.message}"
         )
     }
+
+    @Test
+    fun validateCertificateUrl_acceptsEveryRegionForm() {
+        for (region in listOf("us-east-1", "ap-southeast-2", "us-gov-west-1", "mx-central-1")) {
+            service().validateCertificateUrl("https://sns.$region.amazonaws.com/SimpleNotificationService-abc123.pem")
+        }
+    }
+
+    @Test
+    fun validateCertificateUrl_rejectsHostsThatAreNotARegionalEndpoint() {
+        for (host in listOf("sns.s3.amazonaws.com", "sns.s3-us-west-2.amazonaws.com", "sns.s3-accelerate.amazonaws.com")) {
+            assertFailsWith<SecurityException>(host) {
+                service().validateCertificateUrl("https://$host/SimpleNotificationService-abc123.pem")
+            }
+        }
+    }
+
+    @Test
+    fun validateCertificateUrl_rejectsUrlsWithExtraParts() {
+        for (url in listOf(
+            "https://sns.us-east-1.amazonaws.com/SimpleNotificationService-abc123.pem?x=1",
+            "https://sns.us-east-1.amazonaws.com/SimpleNotificationService-abc123.pem#x",
+            "https://sns.us-east-1.amazonaws.com:8443/SimpleNotificationService-abc123.pem",
+            "https://user@sns.us-east-1.amazonaws.com/SimpleNotificationService-abc123.pem",
+        )) {
+            assertFailsWith<SecurityException>(url) { service().validateCertificateUrl(url) }
+        }
+    }
 }

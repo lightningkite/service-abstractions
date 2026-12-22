@@ -142,7 +142,7 @@ public class SesEmailInboundService(
      * The certificate MUST come from an official AWS SNS endpoint.
      */
     private val validCertHostPatterns = listOf(
-        Regex("""^sns\.[a-z0-9-]+\.amazonaws\.com$"""),
+        Regex("""^sns\.[a-z]{2}(-[a-z]+)+-\d+\.amazonaws\.com$"""),
         Regex("""^sns\.amazonaws\.com$""")
     )
 
@@ -503,8 +503,8 @@ public class SesEmailInboundService(
             throw SecurityException("SigningCertURL host is not a valid SNS endpoint: $host")
         }
 
-        // Path must match the expected SNS signing certificate filename pattern
-        if (!Regex("^/SimpleNotificationService-[a-z0-9]+\\.pem$").matches(uri.path)) {
+        // Matched against the whole URL so that each certificate has only one, since [certificateCache] is keyed by it
+        if (!Regex("^https://[a-z0-9.-]+/SimpleNotificationService-[a-z0-9]+\\.pem$").matches(certUrl)) {
             throw SecurityException("SigningCertURL must point to a .pem file: $certUrl")
         }
     }
