@@ -265,10 +265,10 @@ public value class EmailAddress @Deprecated("Use String.toEmailAddress()") const
         }
 
     /** The domain part after the @ symbol (e.g., "example.com"). */
-    public val domain: String get() = raw.substringAfter('@')
+    public val domain: String get() = raw.substringAfterLast('@')
 
     /** The local part before the @ symbol (e.g., "user+tag"). */
-    public val localPart: String get() = raw.substringBefore('@')
+    public val localPart: String get() = raw.substringBeforeLast('@')
 
     /**
      * The probable base account name without sub-addressing or Gmail dot-ignoring.
