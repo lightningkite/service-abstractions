@@ -39,12 +39,15 @@ internal class JsonBsonEncoder(
         private val LONG_MAX_VALUE = BigDecimal.valueOf(Long.MAX_VALUE)
     }
 
-    override val json = Json {
-        explicitNulls = configuration.explicitNulls
-        encodeDefaults = configuration.encodeDefaults
-        classDiscriminator = configuration.classDiscriminator
-        namingStrategy = configuration.bsonNamingStrategy.toJsonNamingStrategy()
-        serializersModule = this@JsonBsonEncoder.serializersModule
+    // Lazy because an encoder is made for every value in a query, and few serializers ask for this.
+    override val json by lazy(LazyThreadSafetyMode.NONE) {
+        Json {
+            explicitNulls = configuration.explicitNulls
+            encodeDefaults = configuration.encodeDefaults
+            classDiscriminator = configuration.classDiscriminator
+            namingStrategy = configuration.bsonNamingStrategy.toJsonNamingStrategy()
+            serializersModule = this@JsonBsonEncoder.serializersModule
+        }
     }
 
     override fun <T> encodeSerializableValue(serializer: SerializationStrategy<T>, value: T) {

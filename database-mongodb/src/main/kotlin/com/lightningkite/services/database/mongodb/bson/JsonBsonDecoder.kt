@@ -32,6 +32,8 @@ internal interface JsonBsonDecoder : BsonDecoder, JsonDecoder {
     val reader: AbstractBsonReader
     val configuration: BsonConfiguration
 
+    // Building a Json costs more than decoding a small document, and a decoder is made for every nested object, so
+    // implementations must build it only on use.
     fun json(): Json = Json {
         explicitNulls = configuration.explicitNulls
         encodeDefaults = configuration.encodeDefaults
@@ -116,7 +118,7 @@ internal class JsonBsonDecoderImpl(
     serializersModule: SerializersModule,
     configuration: BsonConfiguration,
 ) : BsonDecoderImpl(reader, serializersModule, configuration), JsonBsonDecoder {
-    override val json = json()
+    override val json by lazy(LazyThreadSafetyMode.NONE) { json() }
 }
 
 internal class JsonBsonArrayDecoder(
@@ -125,7 +127,7 @@ internal class JsonBsonArrayDecoder(
     serializersModule: SerializersModule,
     configuration: BsonConfiguration,
 ) : BsonArrayDecoder(descriptor, reader, serializersModule, configuration), JsonBsonDecoder {
-    override val json = json()
+    override val json by lazy(LazyThreadSafetyMode.NONE) { json() }
 }
 
 internal class JsonBsonDocumentDecoder(
@@ -134,7 +136,7 @@ internal class JsonBsonDocumentDecoder(
     serializersModule: SerializersModule,
     configuration: BsonConfiguration,
 ) : BsonDocumentDecoder(descriptor, reader, serializersModule, configuration), JsonBsonDecoder {
-    override val json = json()
+    override val json by lazy(LazyThreadSafetyMode.NONE) { json() }
 }
 
 internal class JsonBsonPolymorphicDecoder(
@@ -143,7 +145,7 @@ internal class JsonBsonPolymorphicDecoder(
     serializersModule: SerializersModule,
     configuration: BsonConfiguration,
 ) : BsonPolymorphicDecoder(descriptor, reader, serializersModule, configuration), JsonBsonDecoder {
-    override val json = json()
+    override val json by lazy(LazyThreadSafetyMode.NONE) { json() }
 }
 
 internal class JsonBsonMapDecoder(
@@ -152,5 +154,5 @@ internal class JsonBsonMapDecoder(
     serializersModule: SerializersModule,
     configuration: BsonConfiguration,
 ) : BsonMapDecoder(descriptor, reader, serializersModule, configuration), JsonBsonDecoder {
-    override val json = json()
+    override val json by lazy(LazyThreadSafetyMode.NONE) { json() }
 }
