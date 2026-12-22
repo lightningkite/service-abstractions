@@ -21,6 +21,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 
 /**
@@ -199,5 +200,19 @@ class FcmNotificationClientTest {
         assertEquals("3600s", message.android?.ttl)
         assertEquals("3600", message.webpush?.headers?.get("TTL"))
         assertNotNull(message.apns?.headers?.get("apns-expiration"))
+    }
+
+    /** FCM refuses a message whose TTL is over 4 weeks. */
+    @Test
+    fun timeToLive_isLimitedToFourWeeks() = runTest {
+        var captured: FcmSendRequest? = null
+        val c = client { req ->
+            captured = req
+            HttpStatusCode.OK to """{"name":"ok"}"""
+        }
+        c.send(listOf("token-1"), NotificationData(notification = Notification(title = "t"), timeToLive = 60.days))
+
+        assertEquals("2419200s", captured!!.message.android?.ttl)
+        assertEquals("2419200", captured!!.message.webpush?.headers?.get("TTL"))
     }
 }

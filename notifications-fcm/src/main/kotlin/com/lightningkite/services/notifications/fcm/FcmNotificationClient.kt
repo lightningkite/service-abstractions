@@ -42,6 +42,7 @@ import kotlinx.serialization.json.put
 import java.io.File
 import java.util.Collections
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -390,21 +391,24 @@ public open class FcmNotificationClient(
             fcmOptions = notification?.imageUrl?.let { FcmApnsOptions(image = it) },
         )
 
+        // FCM refuses the message if this is over 4 weeks.
+        val fcmTimeToLive = timeToLive?.coerceAtMost(28.days)
+
         val androidConfig = android?.let { a ->
             FcmAndroid(
                 priority = a.priority.toFcm(),
-                ttl = timeToLive?.toFcmTtl(),
+                ttl = fcmTimeToLive?.toFcmTtl(),
                 notification = FcmAndroidNotification(
                     channelId = a.channel,
                     sound = a.sound,
                     clickAction = notification?.link,
                 ),
             )
-        } ?: timeToLive?.let { FcmAndroid(ttl = it.toFcmTtl()) }
+        } ?: fcmTimeToLive?.let { FcmAndroid(ttl = it.toFcmTtl()) }
 
-        val webpush = if (web != null || notification != null || timeToLive != null) {
+        val webpush = if (web != null || notification != null || fcmTimeToLive != null) {
             FcmWebpush(
-                headers = timeToLive?.let { mapOf("TTL" to it.inWholeSeconds.toString()) },
+                headers = fcmTimeToLive?.let { mapOf("TTL" to it.inWholeSeconds.toString()) },
                 data = web?.data?.takeIf { it.isNotEmpty() },
                 notification = notification?.let { FcmNotification(it.title, it.body, it.imageUrl) },
                 fcmOptions = notification?.link?.let { FcmWebpushOptions(link = it) },
