@@ -400,8 +400,7 @@ public class SqlCollection<T : Any>(
     ) { span ->
         
         val result = t {
-            val ctx = SqlConditionContext(schema, format)
-            val condExpr = condition(condition, serializer, schema, format, ctx)
+            val condExpr = exactCondition(condition)
 
             @Suppress("UNCHECKED_CAST")
             val groupCol = schema.mainTable.col[groupBy.colName] as Column<Key>
@@ -429,8 +428,7 @@ public class SqlCollection<T : Any>(
     ) { span ->
         
         t {
-            val ctx = SqlConditionContext(schema, format)
-            val condExpr = condition(condition, serializer, schema, format, ctx)
+            val condExpr = exactCondition(condition)
             @Suppress("UNCHECKED_CAST")
             val valueCol = schema.mainTable.col[property.colName] as Column<Double>
             val agg = when (aggregate) {
@@ -460,8 +458,7 @@ public class SqlCollection<T : Any>(
     ) { span ->
         
         val result = t {
-            val ctx = SqlConditionContext(schema, format)
-            val condExpr = condition(condition, serializer, schema, format, ctx)
+            val condExpr = exactCondition(condition)
 
             @Suppress("UNCHECKED_CAST")
             val groupCol = schema.mainTable.col[groupBy.colName] as Column<Key>
@@ -753,8 +750,7 @@ public class SqlCollection<T : Any>(
         
         val count = t {
             // Delete children for matching rows first
-            val ctx = SqlConditionContext(schema, format)
-            val condExpr = condition(condition, serializer, schema, format, ctx)
+            val condExpr = exactCondition(condition)
 
             val ids = schema.mainTable.selectAll()
                 .where { condExpr.asOp() }
@@ -802,6 +798,15 @@ public class SqlCollection<T : Any>(
     ): Flow<ScoredResult<T>> = throw UnsupportedOperationException("Text search is not supported by the generic SQL driver")
 
     // ====================== JdbcTransaction Helpers ======================
+
+    /** [condition] as SQL, naming the matching rows by id when SQL can only approximate it. */
+    private fun JdbcTransaction.exactCondition(condition: Condition<T>): Expression<Boolean> {
+        val ctx = SqlConditionContext(schema, format)
+        val approximate = condition(condition, serializer, schema, format, ctx)
+        if (ctx.isExact) return approximate
+        val ids = findManyInTransaction(condition).map { getId(it) }
+        return if (ids.isEmpty()) Op.FALSE else idInList(ids)
+    }
 
     /**
      * @param forUpdate locks the selected row for the rest of the transaction. Required whenever
