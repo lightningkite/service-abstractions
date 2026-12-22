@@ -685,6 +685,8 @@ public inline fun <Model : Any> Table<Model>.interceptChange(crossinline interce
  * Also gives you an instance of the model that will be changed.
  *
  * **Warning**: These operations are not atomic, as we must retrieve the data before we can calculate the change. In addition, this makes all database calls more significantly more expensive.
+ * The condition is checked again when writing, so a row that stopped matching it in between is not changed, and the operation acts as if it found no match (an upsert inserts).
+ * Other changes made to the row in between are not noticed.
  */
 public inline fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.interceptChangePerInstance(
     includeMassUpdates: Boolean = true,
@@ -702,7 +704,7 @@ public inline fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.intercep
         ): EntryChange<Model> {
             val current = wraps.findOne(condition, orderBy) ?: return EntryChange(null, null)
             return wraps.replaceOne(
-                Condition.OnField(serializer._id(), Condition.Equal(current._id)),
+                condition and Condition.OnField(serializer._id(), Condition.Equal(current._id)),
                 interceptor(current, Modification.Assign(model))(model),
                 orderBy
             )
@@ -715,7 +717,7 @@ public inline fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.intercep
         ): Boolean {
             val current = wraps.findOne(condition, orderBy) ?: return false
             return wraps.replaceOneIgnoringResult(
-                Condition.OnField(serializer._id(), Condition.Equal(current._id)),
+                condition and Condition.OnField(serializer._id(), Condition.Equal(current._id)),
                 interceptor(current, Modification.Assign(model))(model),
                 orderBy
             )
@@ -762,7 +764,7 @@ public inline fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.intercep
         ): EntryChange<Model> {
             val current = wraps.findOne(condition, orderBy) ?: return EntryChange(null, null)
             return wraps.updateOne(
-                Condition.OnField(serializer._id(), Condition.Equal(current._id)),
+                condition and Condition.OnField(serializer._id(), Condition.Equal(current._id)),
                 interceptor(current, modification),
                 orderBy
             )
@@ -775,7 +777,7 @@ public inline fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.intercep
         ): Boolean {
             val current = wraps.findOne(condition, orderBy) ?: return false
             return wraps.updateOneIgnoringResult(
-                Condition.OnField(serializer._id(), Condition.Equal(current._id)),
+                condition and Condition.OnField(serializer._id(), Condition.Equal(current._id)),
                 interceptor(current, modification),
                 orderBy
             )
@@ -788,10 +790,11 @@ public inline fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.intercep
             if (!includeMassUpdates) return wraps.updateMany(condition, modification)
             val all = ArrayList<EntryChange<Model>>()
             val field = serializer._id()
-            wraps.find(condition).collect {
-                val altMod = interceptor(it, modification)
-                val id = field.get(it)
-                all.add(wraps.updateOne((IdentityLens(serializer) + field).eq(id), altMod))
+            // Read fully before writing: a write that moves a row ahead in the scanned index makes the find return it again.
+            for (current in wraps.find(condition).toList().distinctBy { it._id }) {
+                val altMod = interceptor(current, modification)
+                val change = wraps.updateOne(condition and (IdentityLens(serializer) + field).eq(current._id), altMod)
+                if (change.old != null) all.add(change)
             }
             return CollectionChanges(all)
         }
@@ -803,10 +806,9 @@ public inline fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.intercep
             if (!includeMassUpdates) return wraps.updateManyIgnoringResult(condition, modification)
             var count = 0
             val field = serializer._id()
-            wraps.find(condition).collect {
-                val altMod = interceptor(it, modification)
-                val id = field.get(it)
-                if (wraps.updateOneIgnoringResult((IdentityLens(serializer) + field).eq(id), altMod)) count++
+            for (current in wraps.find(condition).toList().distinctBy { it._id }) {
+                val altMod = interceptor(current, modification)
+                if (wraps.updateOneIgnoringResult(condition and (IdentityLens(serializer) + field).eq(current._id), altMod)) count++
             }
             return count
         }
