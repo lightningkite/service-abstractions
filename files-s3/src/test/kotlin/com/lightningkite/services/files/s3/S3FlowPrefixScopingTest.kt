@@ -90,4 +90,12 @@ class S3FlowPrefixScopingTest {
 
         assertEquals(listOf("top-level.txt"), children.map { it.path.parts.joinToString("/") })
     }
+
+    /** The S3 console makes an empty object named "users/1/" when someone creates that folder. */
+    @Test
+    fun listingAFolderLeavesOutItsOwnMarker() = runTest {
+        val system = newSystem(FakeS3AsyncClient(listOf("users/1/", "users/1/a")))
+
+        assertEquals(listOf("users/1/a"), system.root.then("users/1").list().map { it.path.parts.joinToString("/") })
+    }
 }

@@ -269,7 +269,7 @@ public class S3ExternalFileSystem(
 
                 response.contents()
                     .asSequence()
-                    .filter { !it.key().substringAfter(prefix).contains('/') }
+                    .filter { it.key() != prefix && !it.key().substringAfter(prefix).contains('/') }
                     .map { pathFromUnix(it.key()) }
                     .forEach { emit(it) }
 
