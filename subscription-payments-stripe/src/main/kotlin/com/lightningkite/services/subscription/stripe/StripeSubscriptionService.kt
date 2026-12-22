@@ -96,7 +96,6 @@ public class StripeSubscriptionService(
         "create_customer",
         attributes = TelemetryAttributes {
             put(TelemetryKey.OfString("subscription.operation"), "create_customer")
-            put(TelemetryKey.OfString("subscription.customer_email"), email)
             put(TelemetryKey.OfString("subscription.provider"), "stripe")
         }
     ) { span ->
