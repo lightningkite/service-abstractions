@@ -36,6 +36,9 @@ data class Span(val start: Int = 0, val endInclusive: Int? = null)
 @Queryable
 data class Holder(val span: Span = Span(), val thing: Polymorphic = Polymorphic.Foo("a"))
 
+@Queryable
+data class ShapeHolder(val shape: Shape = Shape.Circle("c"))
+
 class UpdateRestrictionsTest {
 
     // ==================== BLACKLIST MODE TESTS ====================
@@ -851,5 +854,14 @@ class UpdateRestrictionsTest {
             restrictions(LargeTestModel.listEmbedded.updateWhere(ClassUsedForEmbedding.value1 eq "x", ClassUsedForEmbedding.value2 assign 3))
         )
         assertNever(restrictions, LargeTestModel.listEmbedded.updateEach(ClassUsedForEmbedding.value2 assign 1))
+    }
+
+    @Test
+    fun `whitelisting a field shared by sealed variants allows only that field`() {
+        val restrictions = whitelistRestrictions<ShapeHolder> { it.shape.label.canBeModified() }
+
+        assertEquals(Condition.Always, restrictions(modificationOf(ShapeHolder.shape.label assign "new")))
+        assertNever(restrictions, modificationOf(ShapeHolder.shape assign Shape.Circle("new")))
+        assertNever(restrictions, modificationOf(ShapeHolder.shape.asSquare.size assign 3))
     }
 }

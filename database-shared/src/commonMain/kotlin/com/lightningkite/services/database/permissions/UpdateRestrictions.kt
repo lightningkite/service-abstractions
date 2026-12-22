@@ -173,9 +173,14 @@ public data class UpdateRestrictions<T>(
      * @return The condition that must be met for this modification to be allowed
      */
     public operator fun invoke(on: Modification<T>): Condition<T> {
-        if (mode == Mode.Whitelist && on.affectsPaths().any { written ->
-                fields.none { written.take(it.property.fields.size) == it.property.fields }
-            }) return Condition.Never
+        if (mode == Mode.Whitelist) {
+            // Not [Optic.fields], which is empty for a field shared by sealed variants.
+            @Suppress("UNCHECKED_CAST")
+            val allowed = fields.flatMap {
+                (it.property.coerceToOptic() as Optic<T, Any?>).mapModification(Modification.Assign(null)).affectsPaths()
+            }
+            if (on.affectsPaths().any { written -> allowed.none { written.take(it.size) == it } }) return Condition.Never
+        }
 
         val appliedConditions = LinkedHashSet<Condition<T>>()
         for (field in fields) {
