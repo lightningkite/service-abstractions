@@ -310,7 +310,7 @@ class TableGenerator(
             .filter { property ->
                 val type = property.type.resolveOrFail()
                 variantFields.all { fields ->
-                    fields.any { it.name == property.simpleName.asString() && it.kotlinType.resolve() == type }
+                    fields.any { it.name == property.simpleName.asString() && it.kotlinType.resolveOrFail() == type }
                 }
             }
             .toList()

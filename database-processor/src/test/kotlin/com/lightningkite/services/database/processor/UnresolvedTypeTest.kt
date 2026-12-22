@@ -164,6 +164,14 @@ class UnresolvedTypeTest {
     }
 
     @Test
+    fun failsWhenOnlyTheVariantsTypeDoesNotResolve() {
+        source("Queryable.kt", annotations)
+        source("Serializable.kt", "package kotlinx.serialization\nannotation class Serializable")
+        source("Shape.kt", shape("@kotlinx.serialization.Serializable data class Circle(override val color: Missing) : Shape"))
+        assertFailsAt("Shape.kt:5")
+    }
+
+    @Test
     fun multiplatformMetadataTaskFailsWhenQueryableDoesNotResolve() {
         source("Item.kt", item, sourceSet = "commonMain")
         assertFailsAt("Item.kt:3", output = "metadata/commonMain")
