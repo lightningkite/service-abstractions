@@ -94,10 +94,9 @@ public class MailgunEmailService(
             put(TelemetryKey.OfString("email.system"), "mailgun")
             put(TelemetryKeys.Messaging.system, "mailgun")
             put(TelemetryKey.OfString("email.from"), email.from?.value?.toString() ?: domain)
-            put(TelemetryKey.OfString("email.to"), email.to.joinToString(", ") { it.value.toString() })
-            put(TelemetryKey.OfString("email.subject"), email.subject)
+            put(TelemetryKey.OfString("email.to"), email.to.joinToString(", ") { it.value.domain })
             if (email.cc.isNotEmpty()) {
-                put(TelemetryKey.OfString("email.cc"), email.cc.joinToString(", ") { it.value.toString() })
+                put(TelemetryKey.OfString("email.cc"), email.cc.joinToString(", ") { it.value.domain })
             }
             if (email.attachments.isNotEmpty()) {
                 put(TelemetryKey.OfLong("email.attachments.count"), email.attachments.size.toLong())
@@ -115,7 +114,6 @@ public class MailgunEmailService(
             put(TelemetryKey.OfString("email.system"), "mailgun")
             put(TelemetryKeys.Messaging.system, "mailgun")
             put(TelemetryKey.OfString("email.from"), template.from?.value?.toString() ?: domain)
-            put(TelemetryKey.OfString("email.subject"), template.subject)
             put(TelemetryKey.OfLong("email.personalizations.count"), personalizations.size.toLong())
         }) { _ ->
             personalizations

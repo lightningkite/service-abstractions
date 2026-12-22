@@ -205,10 +205,9 @@ public class JavaSmtpEmailService(
             put(TelemetryKey.OfString("email.smtp.host"), hostName)
             put(TelemetryKey.OfLong("email.smtp.port"), port.toLong())
             put(TelemetryKey.OfString("email.from"), email.from?.value?.toString() ?: from.value.toString())
-            put(TelemetryKey.OfString("email.to"), email.to.joinToString(", ") { it.value.toString() })
-            put(TelemetryKey.OfString("email.subject"), email.subject)
+            put(TelemetryKey.OfString("email.to"), email.to.joinToString(", ") { it.value.domain })
             if (email.cc.isNotEmpty()) {
-                put(TelemetryKey.OfString("email.cc"), email.cc.joinToString(", ") { it.value.toString() })
+                put(TelemetryKey.OfString("email.cc"), email.cc.joinToString(", ") { it.value.domain })
             }
             if (email.attachments.isNotEmpty()) {
                 put(TelemetryKey.OfLong("email.attachments.count"), email.attachments.size.toLong())
@@ -235,7 +234,6 @@ public class JavaSmtpEmailService(
             put(TelemetryKey.OfString("email.smtp.host"), hostName)
             put(TelemetryKey.OfLong("email.smtp.port"), port.toLong())
             put(TelemetryKey.OfString("email.from"), template.from?.value?.toString() ?: from.value.toString())
-            put(TelemetryKey.OfString("email.subject"), template.subject)
             put(TelemetryKey.OfLong("email.personalizations.count"), personalizations.size.toLong())
         }) { _ ->
             val emails = personalizations.map { it(template).copy(from = template.from ?: from) }
