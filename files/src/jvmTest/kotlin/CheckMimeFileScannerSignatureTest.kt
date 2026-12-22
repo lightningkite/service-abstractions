@@ -46,4 +46,22 @@ class CheckMimeFileScannerSignatureTest {
             scan(hex("6D 6F 6F 76 00 00 00 00 00 00 00 00 00 00 00 00"), MediaType.Video.WEBM)
         }
     }
+
+    @Test
+    fun ordinaryFilesWithParametersPass(): Unit = runBlocking {
+        scan("<!DOCTYPE html><html></html>".encodeToByteArray(), MediaType("text/html; charset=utf-8"))
+        scan("<?xml version=\"1.0\"?><svg/>".encodeToByteArray(), MediaType("image/svg+xml; charset=utf-8"))
+        scan("\uFEFF<note></note>".encodeToByteArray(), MediaType("application/xml; charset=utf-8"))
+        scan(hex("00 00 00 1C 66 74 79 70 69 73 6F 35 00 00 02 00"), MediaType("audio/mp4; codecs=mp4a.40.2"))
+        scan(hex("00 00 00 1C 66 74 79 70 69 73 6F 35 00 00 02 00"), MediaType("video/mp4; codecs=avc1"))
+        assertFailsWith<FileScanException> { scan(ByteArray(16) { 0x41 }, MediaType("text/html; charset=utf-8")) }
+    }
+
+    @Test
+    fun parametersAndCaseDoNotChangeWhichSignatureApplies(): Unit = runBlocking {
+        for (type in listOf("image/png; charset=utf-8", "IMAGE/PNG")) {
+            scan(hex("89 50 4E 47 0D 0A 1A 0A 00 00 00 00 00 00 00 00"), MediaType(type))
+            assertFailsWith<FileScanException>(type) { scan(ByteArray(16) { 0x41 }, MediaType(type)) }
+        }
+    }
 }

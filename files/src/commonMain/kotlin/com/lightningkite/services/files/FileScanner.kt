@@ -96,7 +96,7 @@ public class CheckMimeFileScanner(
         val item = file.getRange(0L..15L) ?: throw FileScanException("File does not exist")
         val bytes = item.use { it.data.bytes() }
 
-        if (signatures[item.mediaType]?.none { it.matches(bytes) } == true) {
+        if (signatures[item.mediaType.withoutParameters()]?.none { it.matches(bytes) } == true) {
             throw FileScanException("Mime type mismatch; doesn't fit the ${item.mediaType.subtype} format")
         }
     }
@@ -118,6 +118,8 @@ public class CheckMimeFileScanner(
     }
 
     private companion object {
+        private fun MediaType.withoutParameters() = MediaType(type.trim().lowercase(), subtype.trim().lowercase())
+
         // @formatter:off
         @OptIn(ExperimentalUnsignedTypes::class)
         private val signatures: Map<MediaType, List<Signature>> = mapOf(
@@ -138,6 +140,8 @@ public class CheckMimeFileScanner(
                 Signature(Segment(0, ubyteArrayOf(0x50u, 0x4Bu, 0x07u, 0x08u))), // 50 4B 07 08
             ),
             MediaType.Application.Xml to listOf(
+                Signature(Segment(0, ubyteArrayOf(0x3Cu))), // 3C
+                Signature(Segment(0, ubyteArrayOf(0xEFu, 0xBBu, 0xBFu, 0x3Cu))), // EF BB BF 3C
                 Signature(Segment(0, ubyteArrayOf(0x3Cu, 0x00u, 0x00u, 0x00u, 0x3Fu, 0x00u, 0x00u, 0x00u, 0x78u, 0x00u, 0x00u, 0x00u, 0x6Du, 0x00u, 0x00u, 0x00u))),    // 3C 00 00 00 3F 00 00 00 78 00 00 00 6D 00 00 00
                 Signature(Segment(0, ubyteArrayOf(0x3Cu, 0x00u, 0x3Fu, 0x00u, 0x78u, 0x00u, 0x6Du, 0x00u, 0x6Cu, 0x00u, 0x20u))),                                       // 3C 00 3F 00 78 00 6D 00 6C 00 20
                 Signature(Segment(0, ubyteArrayOf(0x3Cu, 0x3Fu, 0x78u, 0x6Du, 0x6Cu, 0x20u))),                                                                          // 3C 3F 78 6D 6C 20
@@ -160,6 +164,7 @@ public class CheckMimeFileScanner(
                 Signature(Segment(0, ubyteArrayOf(0xFFu, 0xFBu))), // FF FB
             ),
             MediaType.Audio.MP4 to listOf(
+                Signature(Segment(4, ubyteArrayOf(0x66u, 0x74u, 0x79u, 0x70u))), // ?? ?? ?? ?? 66 74 79 70
                 Signature(Segment(4, ubyteArrayOf(0x66u, 0x74u, 0x79u, 0x70u, 0x4Du, 0x53u, 0x4Eu, 0x56u))), // ?? ?? ?? ?? 66 74 79 70 4D 53 4E 56
                 Signature(Segment(4, ubyteArrayOf(0x66u, 0x74u, 0x79u, 0x70u, 0x69u, 0x73u, 0x6Fu, 0x6Du))), // ?? ?? ?? ?? 66 74 79 70 69 73 6F 6D
             ),
@@ -210,6 +215,10 @@ public class CheckMimeFileScanner(
                 Signature(Segment(0, ubyteArrayOf(0x89u, 0x50u, 0x4Eu, 0x47u, 0x0Du, 0x0Au, 0x1Au, 0x0Au))), // 89 50 4E 47 0D 0A 1A 0A
             ),
             MediaType.Image.SVG to listOf(
+                Signature(Segment(0, ubyteArrayOf(0x3Cu, 0x3Fu, 0x78u, 0x6Du, 0x6Cu, 0x20u))), // 3C 3F 78 6D 6C 20
+                Signature(Segment(0, ubyteArrayOf(0xEFu, 0xBBu, 0xBFu, 0x3Cu, 0x3Fu, 0x78u, 0x6Du, 0x6Cu, 0x20u))), // EF BB BF 3C 3F 78 6D 6C 20
+                Signature(Segment(0, ubyteArrayOf(0xEFu, 0xBBu, 0xBFu, 0x3Cu, 0x73u, 0x76u, 0x67u))), // EF BB BF 3C 73 76 67
+                Signature(Segment(0, ubyteArrayOf(0x3Cu, 0x21u, 0x44u, 0x4Fu, 0x43u, 0x54u, 0x59u, 0x50u, 0x45u, 0x20u, 0x73u, 0x76u, 0x67u))), // 3C 21 44 4F 43 54 59 50 45 20 73 76 67
                 Signature(Segment(0, ubyteArrayOf(0x3Cu, 0x73u, 0x76u, 0x67u))), // 3C 73 76 67
             ),
             MediaType.Image.Tiff to listOf(
@@ -243,6 +252,7 @@ public class CheckMimeFileScanner(
                 Signature(Segment(0, ubyteArrayOf(0x1Au, 0x45u, 0xDFu, 0xA3u))), // 1A 45 DF A3
             ),
             MediaType.Video.MP4 to listOf(
+                Signature(Segment(4, ubyteArrayOf(0x66u, 0x74u, 0x79u, 0x70u))), // ?? ?? ?? ?? 66 74 79 70
                 Signature(Segment(0, ubyteArrayOf(0x69u, 0x73u, 0x6Fu, 0x6Du))),                                // 69 73 6F 6D
                 Signature(Segment(0, ubyteArrayOf(0x6Du, 0x70u, 0x34u, 0x32u))),                                // 6D 70 34 32
                 Signature(Segment(4, ubyteArrayOf(0x66u, 0x74u, 0x79u, 0x70u, 0x4Du, 0x34u, 0x56u, 0x20u))),    // ?? ?? ?? ?? 66 74 79 70 4D 34 56 20
@@ -274,9 +284,15 @@ public class CheckMimeFileScanner(
                 Signature(Segment(0, ubyteArrayOf(0x1Au, 0x45u, 0xDFu, 0xA3u))), // 1A 45 DF A3
             ),
             MediaType.Text.Html to listOf(
+                Signature(Segment(0, ubyteArrayOf(0x3Cu, 0x21u, 0x44u, 0x4Fu, 0x43u, 0x54u, 0x59u, 0x50u, 0x45u, 0x20u, 0x68u, 0x74u, 0x6Du, 0x6Cu))), // 3C 21 44 4F 43 54 59 50 45 20 68 74 6D 6C
+                Signature(Segment(0, ubyteArrayOf(0x3Cu, 0x21u, 0x64u, 0x6Fu, 0x63u, 0x74u, 0x79u, 0x70u, 0x65u, 0x20u, 0x68u, 0x74u, 0x6Du, 0x6Cu))), // 3C 21 64 6F 63 74 79 70 65 20 68 74 6D 6C
+                Signature(Segment(0, ubyteArrayOf(0x3Cu, 0x68u, 0x74u, 0x6Du, 0x6Cu))), // 3C 68 74 6D 6C
+                Signature(Segment(0, ubyteArrayOf(0xEFu, 0xBBu, 0xBFu, 0x3Cu, 0x21u, 0x44u, 0x4Fu, 0x43u, 0x54u, 0x59u, 0x50u, 0x45u, 0x20u, 0x68u, 0x74u, 0x6Du))), // EF BB BF 3C 21 44 4F 43 54 59 50 45 20 68 74 6D
+                Signature(Segment(0, ubyteArrayOf(0xEFu, 0xBBu, 0xBFu, 0x3Cu, 0x21u, 0x64u, 0x6Fu, 0x63u, 0x74u, 0x79u, 0x70u, 0x65u, 0x20u, 0x68u, 0x74u, 0x6Du))), // EF BB BF 3C 21 64 6F 63 74 79 70 65 20 68 74 6D
+                Signature(Segment(0, ubyteArrayOf(0xEFu, 0xBBu, 0xBFu, 0x3Cu, 0x68u, 0x74u, 0x6Du, 0x6Cu))), // EF BB BF 3C 68 74 6D 6C
                 Signature(Segment(0, ubyteArrayOf(0x3Cu, 0x21u, 0x44u, 0x4Fu, 0x43u, 0x54u, 0x59u, 0x50u, 0x45u, 0x20u, 0x48u, 0x54u, 0x4Du, 0x4Cu,))), // 3C 21 44 4F 43 54 59 50 45 20 48 54 4D 4C
             ),
-        )
+        ).mapKeys { it.key.withoutParameters() }
         // @formatter:on
     }
 
