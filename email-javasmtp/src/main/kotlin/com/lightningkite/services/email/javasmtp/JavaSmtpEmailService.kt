@@ -284,6 +284,13 @@ public class JavaSmtpEmailService(
                             transport.sendMessage(message, recipients)
                         } catch (e: SendFailedException) {
                             refusals.add(e)
+                            // Some servers hang up after refusing, e.g. when they are rate limiting.
+                            if (!transport.isConnected) try {
+                                transport.connect()
+                            } catch (connectionError: MessagingException) {
+                                refusals.forEach(connectionError::addSuppressed)
+                                throw connectionError
+                            }
                         }
                     }
                 }

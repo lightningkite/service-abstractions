@@ -10,6 +10,7 @@ import com.lightningkite.services.email.EmailPersonalization
 import com.lightningkite.services.email.EmailService
 import com.lightningkite.services.email.javasmtp.JavaSmtpEmailService.Companion.smtp
 import jakarta.mail.BodyPart
+import jakarta.mail.MessagingException
 import jakarta.mail.Multipart
 import jakarta.mail.SendFailedException
 import jakarta.mail.Session
@@ -27,13 +28,14 @@ import kotlin.test.*
 
 /** Checks what actually reaches an SMTP server. */
 class JavaSmtpWireTest {
-    /** Accepts every message, except that it refuses recipients at `rejected.example.com`. */
+    /** Refuses recipients at `rejected.example.com`, and hangs up on ones at `busy.example.com`. */
     private class FakeSmtpServer : AutoCloseable {
         class Received(val sender: String, val recipients: List<String>, val message: MimeMessage)
 
         private val socket = ServerSocket(0, 10, InetAddress.getLoopbackAddress())
         val port: Int get() = socket.localPort
         val received = mutableListOf<Received>()
+        var onHangUp: () -> Unit = {}
 
         init {
             thread(isDaemon = true) {
@@ -57,6 +59,7 @@ class JavaSmtpWireTest {
                     "MAIL" -> { sender = address; recipients.clear(); reply("250 OK") }
                     "RCPT" ->
                         if (address.endsWith("@rejected.example.com")) reply("550 No such user")
+                        else if (address.endsWith("@busy.example.com")) { reply("421 Too many messages"); onHangUp(); return }
                         else { recipients.add(address); reply("250 OK") }
                     "DATA" -> {
                         reply("354 Go ahead")
@@ -186,5 +189,21 @@ class JavaSmtpWireTest {
         val context = TestSettingContext()
         val service = EmailService.Settings.smtp("user", "password", "localhost", "587", "a@example.com")("email", context) as JavaSmtpEmailService
         assertEquals(context.projectName, service.from.label)
+    }
+
+    @Test
+    fun sendBulkReconnectsWhenTheServerHangsUp() = runBlocking {
+        val recipients = listOf("a@example.com", "no@busy.example.com", "b@example.com")
+        assertFailsWith<SendFailedException> { service.sendBulk(recipients.map { email(it) }) }
+        assertEquals(listOf("a@example.com", "b@example.com"), server.received.flatMap { it.recipients })
+    }
+
+    @Test
+    fun sendBulkReportsRefusalsWhenItCannotReconnect() = runBlocking {
+        server.onHangUp = server::close
+        val error = assertFailsWith<MessagingException> {
+            service.sendBulk(listOf("no@rejected.example.com", "no@busy.example.com", "b@example.com").map { email(it) })
+        }
+        assertEquals(2, error.suppressed.count { it is SendFailedException })
     }
 }
