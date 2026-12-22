@@ -440,7 +440,8 @@ public data class EmailPersonalization(
             cc = cc ?: template.cc,
             bcc = bcc ?: template.bcc,
             subject = subject ?: subjectText,
-            html = html,
+            // A plain text email stays one: its substitutions are text too, unlike those in an HTML template.
+            html = if (template.html == template.plainText.emailPlainTextToHtml()) plainText.emailPlainTextToHtml() else html,
             plainText = plainText
         )
     }

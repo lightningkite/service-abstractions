@@ -229,4 +229,18 @@ class EmailApproximatePlainTextTest {
         )
         assertEquals("<pre>1 &lt; 2 &amp; &lt;a href=\"https://example.com\"&gt;3&lt;/a&gt;</pre>", email.html)
     }
+
+    @Test
+    fun substitutionsInAPlainTextOnlyEmailAreText() {
+        val template = Email(subject = "Subject", to = listOf(), plainText = "Hi {{name}}")
+        val personalized = EmailPersonalization(substitutions = mapOf("name" to "<b>Al</b>"))(template)
+        assertEquals("<pre>Hi &lt;b&gt;Al&lt;/b&gt;</pre>", personalized.html)
+        assertEquals("Hi <b>Al</b>", personalized.plainText)
+    }
+
+    @Test
+    fun substitutionsInAnHtmlEmailAreHtml() {
+        val template = Email(subject = "Subject", to = listOf(), html = "<p>Hi {{name}}</p>", plainText = "Hi {{name}}")
+        assertEquals("<p>Hi <b>Al</b></p>", EmailPersonalization(substitutions = mapOf("name" to "<b>Al</b>"))(template).html)
+    }
 }
