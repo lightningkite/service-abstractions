@@ -223,6 +223,7 @@ object SnsTestUtils {
         messageId: String = "test-message-id@example.com",
         includeContent: Boolean = true,
         action: SesAction? = null,
+        source: String = from,
     ): String {
         val mimeContent = if (includeContent) {
             buildMimeMessage(from, to, subject, plainText, html, messageId)
@@ -235,7 +236,7 @@ object SnsTestUtils {
             mail = SesMailObject(
                 timestamp = DateTimeFormatter.ISO_INSTANT.format(Instant.now().atOffset(ZoneOffset.UTC)),
                 messageId = "ses-$messageId",
-                source = from,
+                source = source,
                 destination = to,
                 headersTruncated = false,
                 headers = listOf(
