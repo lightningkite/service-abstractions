@@ -1,5 +1,6 @@
 package com.lightningkite.services.database.mongodb
 
+import kotlin.test.assertFailsWith
 import com.lightningkite.services.database.optics.*
 
 import com.lightningkite.services.database.*
@@ -77,5 +78,26 @@ class CheckedUpdateBsonTest {
             Document("embeddedNullable.value1", Document("\$eq", BsonString("a"))),
             query(Condition { it.embeddedNullable.notNull.value1 eq "a" })
         )
+    }
+
+    @Test
+    fun withoutOverlappingArrayFilters_manyDifferentElementsCanBeUpdated() {
+        val update = Modification.Chain((0 until 40).map { i ->
+            LargeTestModel.listEmbedded.updateWhere(ClassUsedForEmbedding.value2 eq i, ClassUsedForEmbedding.value1 assign "x$i")
+        }).bson(LargeTestModel.serializer(), bson, overlappingArrayFilters = false)
+        assertEquals(40, update.options.arrayFilters?.size)
+    }
+
+    @Test
+    fun withoutOverlappingArrayFilters_tooManyCombinationsAreRejected() {
+        val modification = Modification.Chain((0 until 31).map { i ->
+            LargeTestModel.listEmbedded.updateWhere(
+                ClassUsedForEmbedding.value2.mapCondition(Condition.IntBitsSet(1 shl i)),
+                ClassUsedForEmbedding.value1 assign "x",
+            )
+        })
+        assertFailsWith<IllegalArgumentException> {
+            modification.bson(LargeTestModel.serializer(), bson, overlappingArrayFilters = false)
+        }
     }
 }

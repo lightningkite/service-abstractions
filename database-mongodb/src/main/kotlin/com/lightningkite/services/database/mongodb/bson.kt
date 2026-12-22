@@ -406,12 +406,15 @@ private fun disjoint(
         if (condition is Condition.And) condition.conditions.flatMap(::atoms) else listOf(condition)
     val partAtoms = parts.map { (filter, part) -> atoms(filter).filter { it !is Condition.Always }.toSet() to part }
     val all = partAtoms.flatMap { it.first }.distinct()
-    return (0 until (1 shl all.size)).mapNotNull { mask ->
-        val holding = all.filterIndexed { i, _ -> (mask and (1 shl i)) != 0 }.toSet()
-        val applying = partAtoms.filter { holding.containsAll(it.first) }.map { it.second }
-        if (applying.isEmpty()) return@mapNotNull null
-        val filter = Condition.And(all.map { if (it in holding) it else Condition.Not(it) }).simplify()
-        if (filter is Condition.Never) null else filter to applying
+    // Conditions that can't hold together, such as two ids, are dropped as soon as they meet.
+    val combinations = all.fold(listOf(emptyList<Condition<Any?>>())) { combinations, atom ->
+        (combinations.map { it + Condition.Not(atom) } + combinations.map { it + atom })
+            .filter { Condition.And(it).simplify() !is Condition.Never }
+            .also { require(it.size <= 1000) { "Updating list elements by this many different conditions at once is not supported on DocumentDB" } }
+    }
+    return combinations.mapNotNull { combination ->
+        val applying = partAtoms.filter { combination.containsAll(it.first) }.map { it.second }
+        if (applying.isEmpty()) null else Condition.And(combination).simplify() to applying
     }
 }
 
