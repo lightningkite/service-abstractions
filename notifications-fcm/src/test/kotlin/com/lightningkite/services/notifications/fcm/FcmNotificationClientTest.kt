@@ -18,6 +18,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
@@ -183,5 +184,20 @@ class FcmNotificationClientTest {
         val results = c.send(emptyList(), NotificationData(notification = Notification(title = "t")))
         assertTrue(results.isEmpty())
         assertEquals(0, sendCalls.get())
+    }
+
+    @Test
+    fun timeToLive_appliesToEveryPlatformWithoutPlatformOptions() = runTest {
+        var captured: FcmSendRequest? = null
+        val c = client { req ->
+            captured = req
+            HttpStatusCode.OK to """{"name":"ok"}"""
+        }
+        c.send(listOf("token-1"), NotificationData(notification = Notification(title = "t"), timeToLive = 1.hours))
+
+        val message = captured!!.message
+        assertEquals("3600s", message.android?.ttl)
+        assertEquals("3600", message.webpush?.headers?.get("TTL"))
+        assertNotNull(message.apns?.headers?.get("apns-expiration"))
     }
 }

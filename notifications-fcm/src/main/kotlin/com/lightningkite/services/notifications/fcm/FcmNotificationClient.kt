@@ -400,10 +400,11 @@ public open class FcmNotificationClient(
                     clickAction = notification?.link,
                 ),
             )
-        }
+        } ?: timeToLive?.let { FcmAndroid(ttl = it.toFcmTtl()) }
 
-        val webpush = if (web != null || notification != null) {
+        val webpush = if (web != null || notification != null || timeToLive != null) {
             FcmWebpush(
+                headers = timeToLive?.let { mapOf("TTL" to it.inWholeSeconds.toString()) },
                 data = web?.data?.takeIf { it.isNotEmpty() },
                 notification = notification?.let { FcmNotification(it.title, it.body, it.imageUrl) },
                 fcmOptions = notification?.link?.let { FcmWebpushOptions(link = it) },
