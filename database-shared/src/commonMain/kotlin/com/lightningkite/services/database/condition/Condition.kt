@@ -192,8 +192,21 @@ public sealed class Condition<in T> {
     ) : Condition<String>() {
         @Transient
         private val regex = Regex(pattern, if (ignoreCase) setOf(RegexOption.IGNORE_CASE) else setOf())
-        override fun invoke(on: String): Boolean = regex.containsMatchIn(on)
+        /** @throws IllegalStateException if the pattern takes far more work than its input's length explains. */
+        override fun invoke(on: String): Boolean = regex.containsMatchIn(LimitedReads(on))
         override fun toString(): String = ".contains(Regex($pattern), $ignoreCase)"
+
+        // Patterns come from clients, and some backtrack for longer than the server will live.
+        private class LimitedReads(private val text: String) : CharSequence {
+            private var remaining = 300_000_000L + 100L * text.length
+            override val length: Int get() = text.length
+            override fun get(index: Int): Char {
+                check(remaining-- > 0) { "Regular expression took too long to match" }
+                return text[index]
+            }
+            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = text.subSequence(startIndex, endIndex)
+            override fun toString(): String = text
+        }
     }
 
     @Serializable(ConditionIntBitsClearSerializer::class)
