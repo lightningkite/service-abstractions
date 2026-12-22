@@ -6,7 +6,9 @@ import com.lightningkite.services.email.ReceivedAttachment
 import jakarta.mail.*
 import jakarta.mail.internet.InternetAddress
 import jakarta.mail.internet.MimeMessage
+import jakarta.mail.internet.MimeUtility
 import java.io.ByteArrayInputStream
+import java.io.UnsupportedEncodingException
 import java.util.*
 
 /**
@@ -50,12 +52,16 @@ internal object MimeParser {
             "MIME message nesting exceeds maximum depth of $MAX_MIME_DEPTH; refusing to parse further"
         )
 
-        val content = part.content
-
         if (part.isMimeType(contentType)) {
-            return content as? String
+            if (Part.ATTACHMENT.equals(part.disposition, ignoreCase = true)) return null
+            return try {
+                part.content as? String
+            } catch (e: UnsupportedEncodingException) {
+                part.inputStream.readBytes().decodeToString()
+            }
         }
 
+        val content = if (part.isMimeType("multipart/*")) part.content else null
         if (content is Multipart) {
             for (i in 0 until content.count) {
                 val subPart = content.getBodyPart(i)
@@ -81,8 +87,7 @@ internal object MimeParser {
             "MIME message nesting exceeds maximum depth of $MAX_MIME_DEPTH; refusing to parse further"
         )
 
-        val content = part.content
-
+        val content = if (part.isMimeType("multipart/*")) part.content else null
         if (content is Multipart) {
             for (i in 0 until content.count) {
                 extractAttachmentsFromPart(content.getBodyPart(i), attachments, depth + 1)
@@ -94,16 +99,11 @@ internal object MimeParser {
                 part.fileName != null
             ) {
 
-                val filename = part.fileName ?: "attachment_${attachments.size}"
+                val filename = part.fileName?.let(MimeUtility::decodeText) ?: "attachment_${attachments.size}"
                 val contentType = MediaType(part.contentType.substringBefore(';').trim())
                 val contentId = part.getHeader("Content-ID")?.firstOrNull()?.trim('<', '>')
 
-                // Read the content as bytes
-                val data = when (val partContent = part.content) {
-                    is ByteArray -> partContent
-                    is String -> partContent.toByteArray()
-                    else -> part.inputStream.readBytes()
-                }
+                val data = part.inputStream.readBytes()
 
                 attachments.add(
                     ReceivedAttachment(
