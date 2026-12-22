@@ -5,12 +5,13 @@ import com.lightningkite.services.database.*
 import com.lightningkite.services.database.test.*
 import com.mongodb.ConnectionString
 import com.mongodb.MongoClientSettings
-import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.*
 import kotlinx.coroutines.test.runTest
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
@@ -91,6 +92,59 @@ class LostConnectionTest {
         assertEquals(4, updates.get(), "one of the three updates was tried again")
         assertEquals((0 until 2500).toList(), changes.map { it.old!!.int }.sorted())
         assertEquals(2500, direct.count(Condition { (it.boolean eq true) and (it.long eq 1L) }))
+    }
+
+    /** Runs [during] with a table of 1000 rows and an action that loses the connection of a write to another table. */
+    private suspend fun losingAnotherWritesConnection(tableName: String, during: suspend (MongoTable<LargeTestModel>, loseConnection: suspend () -> Unit) -> Unit) {
+        val updates = AtomicInteger()
+        val database = lossyDatabase { if ("update\u0000" in it && "losesItsConnection" in it && updates.incrementAndGet() == 1) Lose.Request else Lose.Nothing }
+        val losesItsConnection = database.table(DatabaseTableDefinition(LargeTestModel.serializer(), "losesItsConnection"))
+        val table = database.table(DatabaseTableDefinition(LargeTestModel.serializer(), tableName))
+        table.insert(List(1000) { LargeTestModel() })
+        during(table) { losesItsConnection.updateOneIgnoringResult(Condition.Always, Modification { it.int += 1 }) }
+        assertEquals(2, updates.get(), "the lost update was tried again")
+    }
+
+    @Test
+    fun anotherOperationsLostConnectionDoesNotStopAnActionWithSeveralCommands() = runTest {
+        losingAnotherWritesConnection("severalCommands") { table, loseConnection ->
+            val counted = table.access.run {
+                loseConnection()
+                countDocuments()
+            }
+            assertEquals(1000, counted)
+        }
+    }
+
+    @Test
+    fun anotherOperationsLostConnectionDoesNotStopAFind() = runTest {
+        losingAnotherWritesConnection("streamedFind") { table, loseConnection ->
+            var rows = 0
+            table.find(Condition.Always).collect { if (rows++ == 0) loseConnection() }
+            assertEquals(1000, rows)
+        }
+    }
+
+    @Test
+    fun operationsRunningTogetherAllRecoverFromLosingEveryConnection() = runTest {
+        val losing = AtomicBoolean()
+        val database = lossyDatabase { if (losing.get()) Lose.Request else Lose.Nothing }
+        val table = database.prepare(DatabaseTableDefinition(LargeTestModel.serializer(), "losesEveryConnection"))
+        val rows = table.insert(List(50) { LargeTestModel(int = it) })
+        val changed = withContext(Dispatchers.Default) {
+            val updates = rows.map { row ->
+                async {
+                    delay(row.int.toLong())
+                    table.updateOne(Condition { it._id eq row._id }, Modification { it.boolean assign true }).old
+                }
+            }
+            delay(20)
+            losing.set(true)
+            delay(10)
+            losing.set(false)
+            updates.awaitAll()
+        }
+        assertEquals(rows.toSet(), changed.toSet())
     }
 
     @Test

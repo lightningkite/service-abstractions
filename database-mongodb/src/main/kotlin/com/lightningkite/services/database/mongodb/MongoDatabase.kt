@@ -349,13 +349,12 @@ public class MongoDatabase(
                                         table = it.namespace.collectionName
                                     )
                                 else throw e
-                            } catch (e: MongoSocketException) {
-                                if (tries >= 2) throw e
-                                else {
-                                    disconnect()
-                                    return run2(action, tries + 1)
-                                }
                             } catch (e: MongoException) {
+                                // The driver replaces lost connections itself.  Don't call disconnect() here: it closes the
+                                // client other operations are using.  A cleared pool means another operation lost its
+                                // connection while this one waited for one.
+                                if (tries < 2 && (e is MongoSocketException || e is MongoConnectionPoolClearedException))
+                                    return run2(action, tries + 1)
                                 if (ErrorCategory.fromErrorCode(e.code) == ErrorCategory.DUPLICATE_KEY)
                                     throw UniqueViolationException(
                                         cause = e,
