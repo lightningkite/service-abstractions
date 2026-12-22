@@ -122,6 +122,18 @@ class JavaSmtpWireTest {
     }
 
     @Test
+    fun attachmentNamesSurvive() = runBlocking {
+        val names = listOf("invoice.pdf", "Rechnung März 確認.pdf", "say \"hi\".pdf")
+        service.send(email("a@example.com", attachments = names.map {
+            Email.Attachment(inline = false, filename = it, typedData = TypedData.text("content", MediaType.Application.Pdf))
+        }))
+        val attachments = server.received.single().message.attachments()
+        assertEquals(names, attachments.map { it.fileName })
+        assertEquals(names.map { "attachment" }, attachments.map { it.disposition })
+        assertTrue(attachments.all { header -> header.getHeader("Content-Disposition").single().all { it.code < 128 } })
+    }
+
+    @Test
     fun inlineImageKeepsItsContentId() = runBlocking {
         service.send(email("a@example.com", attachments = listOf(
             Email.Attachment(inline = true, filename = "logo.png", typedData = TypedData.bytes(byteArrayOf(1, 2, 3), MediaType.Image.PNG))

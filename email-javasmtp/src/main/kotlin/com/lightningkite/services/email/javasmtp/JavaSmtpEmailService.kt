@@ -324,8 +324,8 @@ public class JavaSmtpEmailService(
                     // fixed Content-Disposition and added Content-ID for inline/CID support
                     for (attachment in email.attachments) {
                         addBodyPart(MimeBodyPart().apply {
-                            val disposition = if (attachment.inline) "inline" else "attachment"
-                            addHeader("Content-Disposition", "$disposition; filename=\"${attachment.filename}\"")
+                            disposition = if (attachment.inline) Part.INLINE else Part.ATTACHMENT
+                            fileName = attachment.filename
                             if (attachment.inline) {
                                 addHeader("Content-ID", "<${attachment.filename}>")
                             }
