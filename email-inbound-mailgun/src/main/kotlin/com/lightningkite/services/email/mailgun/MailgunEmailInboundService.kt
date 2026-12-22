@@ -272,6 +272,9 @@ public class MailgunEmailInboundService(
             return ParsedMailgunBody(emptyMap(), emptyList())
         }
 
+        // RFC 2046 section 5.1.1
+        require(boundary.length <= 70) { "Multipart boundary is longer than 70 characters" }
+
         val parts = parseMultipartParts(body.data.bytes(), boundary)
 
         // A part with a filename is an attachment; anything else is a text form field. This is
@@ -340,7 +343,7 @@ public class MailgunEmailInboundService(
 
     private fun findSequence(data: ByteArray, sequence: ByteArray, startPos: Int): Int? {
         for (i in startPos..data.size - sequence.size) {
-            if (data.sliceArray(i until i + sequence.size).contentEquals(sequence)) return i
+            if (sequence.indices.all { data[i + it] == sequence[it] }) return i
         }
         return null
     }

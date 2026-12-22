@@ -2,6 +2,7 @@
 
 package com.lightningkite.services.email.mailgun
 
+import kotlin.test.assertFailsWith
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.Untested
 import com.lightningkite.services.data.MediaType
@@ -107,5 +108,18 @@ class MailgunAttachmentTest {
             binaryContent.contentEquals(roundTrippedBytes),
             "Expected exact byte match, got ${roundTrippedBytes.toList()} vs ${binaryContent.toList()}",
         )
+    }
+
+    @Test
+    fun boundaryLongerThanTheStandardAllowsIsRejected() = runTest {
+        val boundary = "b".repeat(71)
+        assertFailsWith<IllegalArgumentException> {
+            service.parseMultipartFormData(
+                com.lightningkite.services.data.TypedData.bytes(
+                    buildMultipart(boundary, listOf(Quadruple("subject", null, "text/plain", "Hi".toByteArray()))),
+                    MediaType.MultiPart.FormData.copy(parameters = mapOf("boundary" to boundary)),
+                )
+            )
+        }
     }
 }
