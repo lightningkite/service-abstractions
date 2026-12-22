@@ -267,7 +267,7 @@ public class StripeSubscriptionService(
             .setCustomer(customerId.value)
             .build()
 
-        val subscriptions = com.stripe.model.Subscription.list(params).data.map { it.toSubscription() }
+        val subscriptions = com.stripe.model.Subscription.list(params).autoPagingIterable().map { it.toSubscription() }
 
         span.enrich(TelemetryAttributes { put(TelemetryKey.OfLong("subscription.count"), subscriptions.size.toLong()) })
 

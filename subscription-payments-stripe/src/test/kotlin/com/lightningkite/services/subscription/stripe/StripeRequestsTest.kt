@@ -64,4 +64,18 @@ class StripeRequestsTest {
         assertEquals("7", params["subscription_data[metadata][org]"])
         assertEquals("14", params["subscription_data[trial_period_days]"])
     }
+
+    @Test
+    fun getSubscriptionsReadsEveryPage() = runTest {
+        respond = { _, params ->
+            val first = if (params["starting_after"] == null) 1 else 11
+            val data = (first..minOf(first + 9, 12)).joinToString(",") {
+                """{"id":"sub_$it","object":"subscription","customer":"cus_1","status":"active"}"""
+            }
+            """{"object":"list","url":"/v1/subscriptions","has_more":${first == 1},"data":[$data]}"""
+        }
+        val subscriptions = service.getSubscriptions(SubscriptionCustomerId("cus_1"))
+        assertEquals((1..12).map { "sub_$it" }, subscriptions.map { it.id.value })
+        assertEquals(listOf("cus_1", "cus_1"), requests.map { it.second["customer"] })
+    }
 }
