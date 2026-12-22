@@ -367,4 +367,71 @@ abstract class FileSystemTests {
             }
         }
     }
+
+    @Test
+    fun testCopyAndMove() {
+        val system = system ?: run {
+            println("Could not test because the file system isn't supported here.")
+            return
+        }
+        runSuspendingTest {
+            val source = system.root.then("copy/source é #1.txt")
+            val copy = system.root.then("copy/nested/copy.txt")
+            val moved = system.root.then("copy/moved.txt")
+            try {
+                source.put(TypedData(Data.Text("content"), MediaType.Text.Html))
+                source.copyTo(copy)
+                assertEquals("content", source.get()!!.data.text())
+                val copied = copy.get()!!
+                assertEquals(MediaType.Text.Html, copied.mediaType)
+                assertEquals("content", copied.data.text())
+
+                source.moveTo(moved)
+                assertNull(source.head())
+                val movedContent = moved.get()!!
+                assertEquals(MediaType.Text.Html, movedContent.mediaType)
+                assertEquals("content", movedContent.data.text())
+            } finally {
+                source.delete()
+                copy.delete()
+                moved.delete()
+            }
+        }
+    }
+
+    @Test
+    fun testCopyAndMoveOntoItself() {
+        val system = system ?: run {
+            println("Could not test because the file system isn't supported here.")
+            return
+        }
+        runSuspendingTest {
+            val file = system.root.then("onto-itself.txt")
+            try {
+                file.put(TypedData(Data.Text("content"), MediaType.Text.Plain))
+                file.copyTo(system.root.then("onto-itself.txt"))
+                assertEquals("content", file.get()!!.data.text())
+                file.moveTo(system.root.then("onto-itself.txt"))
+                assertEquals("content", file.get()?.data?.text())
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
+    @Test
+    fun testCopyAndMoveOfMissingFile() {
+        val system = system ?: run {
+            println("Could not test because the file system isn't supported here.")
+            return
+        }
+        runSuspendingTest {
+            val missing = system.root.then("copy-does-not-exist.txt")
+            for (destination in listOf(system.root.then("copy-destination.txt"), missing)) {
+                assertFailsWith<IllegalArgumentException> { missing.copyTo(destination) }
+                assertFailsWith<IllegalArgumentException> { missing.moveTo(destination) }
+                assertNull(destination.head())
+            }
+        }
+    }
 }

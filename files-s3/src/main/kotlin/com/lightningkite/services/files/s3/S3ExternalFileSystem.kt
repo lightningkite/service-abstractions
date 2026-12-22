@@ -446,7 +446,8 @@ public class S3ExternalFileSystem(
     override suspend fun copyTo(path: ExternalPath, other: ExternalFile) {
         val unixPath = unixPathOf(path)
         val otherSystem = other.fileSystem as? S3ExternalFileSystem
-        val isServerSideCopy = otherSystem != null && otherSystem.bucket == bucket
+        // S3 refuses to copy an object onto itself, so the default handles that.
+        val isServerSideCopy = otherSystem != null && otherSystem.bucket == bucket && other.path != path
         telemetryTrace("copy", attributes = TelemetryAttributes {
             putAll(s3SpanAttrs("copy", unixPath))
             put(
@@ -458,12 +459,16 @@ public class S3ExternalFileSystem(
         }) {
             if (isServerSideCopy) {
                 withContext(Dispatchers.IO) {
-                    s3Async.copyObject {
-                        it.sourceBucket(bucket)
-                        it.destinationBucket(bucket)
-                        it.sourceKey(unixPath)
-                        it.destinationKey(unixPathOf(other.path))
-                    }.await()
+                    try {
+                        s3Async.copyObject {
+                            it.sourceBucket(bucket)
+                            it.destinationBucket(bucket)
+                            it.sourceKey(unixPath)
+                            it.destinationKey(unixPathOf(other.path))
+                        }.await()
+                    } catch (e: NoSuchKeyException) {
+                        throw IllegalArgumentException("Source file does not exist: ${ExternalFile(this@S3ExternalFileSystem, path)}", e)
+                    }
                 }
             } else {
                 super.copyTo(path, other)
