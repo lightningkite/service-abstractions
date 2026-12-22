@@ -95,7 +95,7 @@ public class KotlinBytesFormat(override val serializersModule: SerializersModule
         }
     }
 
-    private inner class DataInputDecoder(val input: Source, var elementsCount: Int = 0, val seq: Boolean = false) :
+    private inner class DataInputDecoder(val input: Source, val elementsCount: Long = 0, val seq: Boolean = false) :
         AbstractDecoder() {
         private var elementIndex = 0
         override val serializersModule: SerializersModule get() = this@KotlinBytesFormat.serializersModule
@@ -146,22 +146,28 @@ public class KotlinBytesFormat(override val serializersModule: SerializersModule
                     return (index)
                 }
             } else {
-                if (elementIndex == elementsCount) return CompositeDecoder.DECODE_DONE
+                if (elementIndex.toLong() == elementsCount) return CompositeDecoder.DECODE_DONE
+                val element = descriptor.getElementDescriptor(elementIndex)
+                val takesNoBytes = element.elementsCount == 0 &&
+                    (element.kind == StructureKind.OBJECT || element.kind == StructureKind.CLASS)
+                if (!takesNoBytes && input.exhausted()) throw EOFException("Input ended after $elementIndex of $elementsCount elements")
                 return (elementIndex++)
             }
         }
 
-        override fun beginStructure(descriptor: SerialDescriptor): CompositeDecoder {
-            return DataInputDecoder(input, descriptor.elementsCount, descriptor.kind != StructureKind.CLASS)
+        override fun beginStructure(descriptor: SerialDescriptor): CompositeDecoder = when (descriptor.kind) {
+            // Neither sequential nor reporting [decodeCollectionSize], because serializers allocate for the whole size
+            // up front, and the size is only a claim until the elements have been read.
+            StructureKind.LIST -> DataInputDecoder(input, readCollectionSize())
+            StructureKind.MAP -> DataInputDecoder(input, readCollectionSize() * 2)
+            StructureKind.CLASS -> DataInputDecoder(input, descriptor.elementsCount.toLong())
+            else -> DataInputDecoder(input, descriptor.elementsCount.toLong(), seq = true)
         }
 
-        override fun decodeSequentially(): Boolean = seq
+        private fun readCollectionSize(): Long =
+            decodeInt().also { require(it >= 0) { "Invalid negative collection size: $it" } }.toLong()
 
-        override fun decodeCollectionSize(descriptor: SerialDescriptor): Int =
-            decodeInt().also {
-                require(it >= 0) { "Invalid negative collection size: $it" }
-                elementsCount = it
-            }
+        override fun decodeSequentially(): Boolean = seq
 
         override fun decodeNotNullMark(): Boolean = decodeBoolean()
     }

@@ -2,6 +2,11 @@
 
 package com.lightningkite.services.serializers
 
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.builtins.SetSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.IntArraySerializer
+import kotlinx.serialization.builtins.ByteArraySerializer
 import com.lightningkite.services.data.StringArrayFormat
 import kotlinx.serialization.*
 import kotlinx.serialization.builtins.ListSerializer
@@ -390,5 +395,33 @@ class KotlinBytesFormatTest {
         val organizations: Set<FinalPermissions>,
         val services: FinalServicePermissions,
     ) {
+    }
+
+    @Test
+    fun collectionSizeLargerThanTheInputFails() {
+        val sizeOnly = byteArrayOf(0x7F, 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte())
+        assertFailsWith<EOFException> { javaData.decodeFromByteArray(ListSerializer(String.serializer()), sizeOnly) }
+        assertFailsWith<EOFException> { javaData.decodeFromByteArray(SetSerializer(String.serializer()), sizeOnly) }
+        assertFailsWith<EOFException> {
+            javaData.decodeFromByteArray(MapSerializer(String.serializer(), String.serializer()), sizeOnly)
+        }
+    }
+
+    @Test
+    fun negativeCollectionSizeFails() {
+        val negative = byteArrayOf(-1, -1, -1, -1)
+        assertFailsWith<IllegalArgumentException> { javaData.decodeFromByteArray(ListSerializer(String.serializer()), negative) }
+        assertFailsWith<IllegalArgumentException> { javaData.decodeFromByteArray(ByteArraySerializer(), negative) }
+    }
+
+    @Test
+    fun nestedCollectionsRoundTrip() {
+        val serializer = ListSerializer(MapSerializer(String.serializer(), SetSerializer(Int.serializer())))
+        val value = listOf(mapOf("a" to setOf(1, 2), "b" to setOf()), mapOf(), mapOf("c" to setOf(3)))
+        assertEquals(value, javaData.decodeFromByteArray(serializer, javaData.encodeToByteArray(serializer, value)))
+
+        val array = intArrayOf(4, 5, 6)
+        val encoded = javaData.encodeToByteArray(IntArraySerializer(), array)
+        assertEquals(array.toList(), javaData.decodeFromByteArray(IntArraySerializer(), encoded).toList())
     }
 }
