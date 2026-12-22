@@ -57,6 +57,7 @@ internal class FakeDynamoDb : DynamoDbAsyncClient {
     }
 
     override fun getItem(request: GetItemRequest) = respond(request) {
+        require(request.consistentRead() == true) { "A cache needs consistent reads" }
         GetItemResponse.builder().apply { items[request.key().getValue("key").s()]?.let { item(it) } }.build()
     }
 
@@ -87,7 +88,9 @@ internal class FakeDynamoDb : DynamoDbAsyncClient {
         val updated = request.key() + items[key].orEmpty() + expressions.set(request.updateExpression(), items[key].orEmpty())
         expressions.requireAllUsed()
         items[key] = updated
-        UpdateItemResponse.builder().attributes(updated).build()
+        UpdateItemResponse.builder().apply {
+            if (request.returnValues() == ReturnValue.ALL_NEW) attributes(updated)
+        }.build()
     }
 }
 

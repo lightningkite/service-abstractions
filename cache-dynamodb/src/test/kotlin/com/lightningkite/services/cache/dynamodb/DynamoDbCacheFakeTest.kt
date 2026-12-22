@@ -5,6 +5,7 @@ import com.lightningkite.services.cache.get
 import com.lightningkite.services.cache.set
 import com.lightningkite.services.cache.setIfNotExists
 import com.lightningkite.services.cache.test.CacheTest
+import com.lightningkite.services.test.runTestWithClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -23,8 +24,8 @@ class DynamoDbCacheFakeTest : CacheTest() {
     override fun runSuspendingTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { body() }
 
     @Test
-    fun entryLivesAtLeastItsTimeToLive() = runSuspendingTest {
-        delay(900.milliseconds) // Expiry is stored in whole seconds, so start late in one.
+    fun entryLivesAtLeastItsTimeToLive() = runTestWithClock {
+        delay(900.milliseconds) // Expiry is stored in whole seconds, and the test clock starts exactly on one.
         cache.set("short", 1, 200.milliseconds)
         cache.set("long", 1, 2.seconds)
         delay(150.milliseconds)
