@@ -2,10 +2,12 @@
 package com.lightningkite.services.email.mailgun
 
 import com.lightningkite.services.TestSettingContext
+import com.lightningkite.services.data.Data
 import com.lightningkite.services.data.MediaType
 import com.lightningkite.services.data.TypedData
 import com.lightningkite.services.email.Email
 import com.lightningkite.services.email.EmailAddressWithName
+import com.lightningkite.services.email.EmailPersonalization
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -16,7 +18,9 @@ import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.Buffer
 import kotlinx.io.readByteArray
+import kotlinx.io.writeString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -163,5 +167,39 @@ class MailgunEmailServiceTest {
         assertEquals(listOf("Ann <a@example.com>", "b@example.com"), body.fields("to"))
         assertEquals(listOf("\"Smith, \\\"Cy\\\"\" <c@example.com>"), body.fields("cc"))
         assertEquals(listOf("d@example.com"), body.fields("bcc"))
+    }
+
+    @Test
+    fun sendBulk_reachesEveryoneDespiteARejectedRecipient() = runTest {
+        val sent = mutableListOf<String>()
+        val svc = service(client {
+            val to = it.fields("to").single()
+            if (to == "no@example.com") HttpStatusCode.BadRequest to "to parameter is not a valid address"
+            else { sent += to; HttpStatusCode.OK to "{}" }
+        })
+        val recipients = listOf("a@example.com", "no@example.com", "b@example.com").map { listOf(EmailAddressWithName(it)) }
+        val template = Email(subject = "Test", to = listOf(), plainText = "body")
+
+        assertFailsWith<Exception> { svc.sendBulk(recipients.map { template.copy(to = it) }) }
+        assertEquals(listOf("a@example.com", "b@example.com"), sent)
+
+        sent.clear()
+        assertFailsWith<Exception> { svc.sendBulk(template, recipients.map { EmailPersonalization(to = it) }) }
+        assertEquals(listOf("a@example.com", "b@example.com"), sent)
+    }
+
+    @Test
+    fun sendBulk_repeatsSingleUseAttachments() = runTest {
+        val bodies = mutableListOf<String>()
+        val svc = service(client { bodies += it; HttpStatusCode.OK to "{}" })
+        val file = TypedData(Data.Source(Buffer().apply { writeString("file content") }), MediaType.Application.Pdf)
+        svc.sendBulk(
+            Email(
+                subject = "Test", to = listOf(), plainText = "body",
+                attachments = listOf(Email.Attachment(inline = false, filename = "a.pdf", typedData = file)),
+            ),
+            listOf("a@example.com", "b@example.com").map { EmailPersonalization(to = listOf(EmailAddressWithName(it))) },
+        )
+        assertEquals(2, bodies.count { "file content" in it })
     }
 }
