@@ -9,13 +9,16 @@ import com.mongodb.event.CommandStartedEvent
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Every command is a network round trip, and a cursor's are sequential, so their number decides how slow a big read is. */
 class RoundTripsTest {
     companion object {
         private val commands = ConcurrentLinkedQueue<String>()
+        private val findAndModifyBytes = AtomicInteger()
         private val database = MongoDatabase(
             name = "round-trips",
             databaseName = "round-trips",
@@ -23,6 +26,7 @@ class RoundTripsTest {
                 .addCommandListener(object : CommandListener {
                     override fun commandStarted(event: CommandStartedEvent) {
                         commands += event.commandName
+                        if (event.commandName == "findAndModify") findAndModifyBytes.addAndGet(event.command.toJson().length)
                     }
                 })
                 .build(),
@@ -59,11 +63,28 @@ class RoundTripsTest {
     }
 
     @Test
-    fun updateManyReadsAndWritesAThousandRowsInTwoTrips() = runTest {
+    fun updateManyReadsAThousandIdsInOneTripThenUpdatesEachRow() = runTest {
         val table = filledTable("updateMany")
         assertEquals(1000, table.updateMany(Condition.Always, Modification { it.int assign 7 }).changes.size)
-        assertEquals(listOf("find", "update"), commands.toList())
+        assertEquals(listOf("find") + List(1000) { "findAndModify" }, commands.toList())
         assertEquals(1000, table.count(Condition { it.int eq 7 }))
+    }
+
+    @Test
+    fun updateManyIgnoringResultIsOneTrip() = runTest {
+        val table = filledTable("updateManyIgnoringResult")
+        assertEquals(1000, table.updateManyIgnoringResult(Condition.Always, Modification { it.int assign 7 }))
+        assertEquals(listOf("update"), commands.toList())
+    }
+
+    @Test
+    fun updateManyDoesNotSendAListOfIdsWithEveryRow() = runTest {
+        val table = filledTable("updateManyByIds")
+        val ids = table.find(Condition.Always).toList().map { it._id }.toSet()
+        findAndModifyBytes.set(0)
+        val changes = table.updateMany(Condition { (it._id inside ids) and (it.int gte 500) }, Modification { it.int += 1 }).changes
+        assertEquals((500 until 1000).toList(), changes.map { it.old!!.int }.sorted())
+        assertTrue(findAndModifyBytes.get() < 500 * 1000, "${findAndModifyBytes.get()} bytes")
     }
 
     @Test

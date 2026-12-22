@@ -43,6 +43,9 @@ internal const val DRAINED_BATCH_SIZE = 1001
  */
 internal const val STREAMED_BATCH_SIZE = 251
 
+/** Rows [MongoTable.updateMany] changes at once.  Well under the connection pool's 100, to leave room for other callers. */
+internal const val CONCURRENT_UPDATES = 16
+
 public class MongoTable<Model : Any>(
     override val name: String,
     override val serializer: KSerializer<Model>,
@@ -558,6 +561,14 @@ public class MongoTable<Model : Any>(
         }
     }
 
+    /**
+     * Reads the matching ids, then updates each row with its own command, because only that returns the values a row had
+     * when it was changed.  Use [updateManyIgnoringResult] when you don't need the changes: it is a single command.
+     *
+     * Each row found is changed at most once, and only if it still matches.  Rows that start matching after the ids are
+     * read are left alone.  After a lost connection, a row whose reply never arrived may be
+     * changed twice, or changed and not reported.
+     */
     override suspend fun updateMany(
         condition: Condition<Model>,
         modification: Modification<Model>,
@@ -571,25 +582,36 @@ public class MongoTable<Model : Any>(
             bson = bson,
             overlappingArrayFilters = supportsOverlappingArrayFilters
         )
-        val changes = ArrayList<EntryChange<Model>>()
-        // TODO: Don't love that we have to do this in chunks, but I guess we'll live.  Could this be done with pipelines?
-        telemetryTrace("updateMany") {
-            access {
-                find(
-                    cs.bson(serializer, bson = bson).andCheck(m.check)
-                ).batchSize(DRAINED_BATCH_SIZE).collectChunked(1000) { list ->
-                    val parsed = list.asSequence().map { bson.parse(serializer, it) }.toList()
-                    val chunkChanges = parsed.map { EntryChange(it, modification(it)) }
-                    updateMany(
-                        Filters.`in`("_id", list.map { it["_id"] }).andCheck(m.check),
-                        m.document,
-                        m.options
-                    )
-                    changes.addAll(chunkChanges)
+        // An `_id` never changes, so these parts needn't be checked again, and a long list of ids isn't sent once per row.
+        val parts = if (cs is Condition.And) cs.conditions else listOf(cs)
+        val changeableParts = Condition.And(parts.filterNot { it is Condition.OnField<*, *> && it.key.name == "_id" }).simplify()
+        val stillMatches = changeableParts.bson(serializer, bson = bson).andCheck(m.check)
+        return telemetryTrace("updateMany") {
+            // Read every id before writing: a write that moves a row ahead in the scanned index makes the cursor find it again.
+            val ids = access {
+                find(cs.bson(serializer, bson = bson).andCheck(m.check))
+                    .projection(Projections.include("_id"))
+                    .batchSize(DRAINED_BATCH_SIZE)
+                    .map { it["_id"] }
+                    .toSet()
+            }
+            val changes = ids.chunked(CONCURRENT_UPDATES).flatMap { chunk ->
+                coroutineScope {
+                    chunk.map { id ->
+                        async {
+                            access {
+                                findOneAndUpdate(
+                                    Filters.and(Filters.eq("_id", id), stillMatches),
+                                    m.document,
+                                    m.findOneAndUpdateOptions()
+                                )
+                            }?.let { bson.parse(serializer, it) }?.let { EntryChange(it, modification(it)) }
+                        }
+                    }.awaitAll().filterNotNull()
                 }
             }
+            CollectionChanges(changes = changes)
         }
-        return CollectionChanges(changes = changes)
     }
 
     override suspend fun updateManyIgnoringResult(

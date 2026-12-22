@@ -13,7 +13,7 @@ import kotlin.test.assertNull
  * The edges: empty inputs, empty tables, row counts past a driver's internal batching threshold,
  * nested structures, and values at the limits of their type.
  *
- * The row count in [deleteMany_acrossChunkBoundary] is deliberately above 1000, because at least one
+ * The row count [BULK] is deliberately above 1000, because at least one
  * driver batches its bulk work in chunks of that size and a boundary that no test crosses is a
  * boundary nobody has checked.
  */
@@ -98,6 +98,32 @@ abstract class ScaleAndBoundaryTests {
 
         assertEquals(BULK, collection.updateManyIgnoringResult(Condition.Always, LargeTestModel.boolean assign true))
         assertEquals(BULK, collection.count(Condition { it.boolean eq true }))
+    }
+
+    // Moving a row ahead in the index being scanned can make a driver that writes while it reads find the row again.
+    // Every row still matches after its first change; the upper bound only keeps a broken driver from looping forever.
+    private val stillMatchingAfterIncrement = Condition<LargeTestModel> { (it.int gte 0) and (it.int lt 5 * BULK) }
+    private val movePastEveryOtherRow = Modification<LargeTestModel> { it.int += BULK }
+
+    private suspend fun Table<LargeTestModel>.assertMovedOnce(changes: List<EntryChange<LargeTestModel>>) {
+        assertEquals((0 until BULK).toList(), changes.map { it.old!!.int }.sorted())
+        for (change in changes) assertEquals(change.old!!.int + BULK, change.new!!.int)
+        assertEquals((BULK until 2 * BULK).toList(), all().map { it.int }.sorted())
+    }
+
+    @Test
+    fun updateMany_changesRowsItMovesInAnIndexOnce() = runTest {
+        val collection = table("sbt_bulkMove")
+        collection.insert((0 until BULK).map { LargeTestModel(int = it) })
+        collection.assertMovedOnce(collection.updateMany(stillMatchingAfterIncrement, movePastEveryOtherRow).changes)
+    }
+
+    @Test
+    fun updateManyIgnoringResult_changesRowsItMovesInAnIndexOnce() = runTest {
+        val collection = table("sbt_bulkMoveIgnoringResult")
+        collection.insert((0 until BULK).map { LargeTestModel(int = it) })
+        assertEquals(BULK, collection.updateManyIgnoringResult(stillMatchingAfterIncrement, movePastEveryOtherRow))
+        assertEquals((BULK until 2 * BULK).toList(), collection.all().map { it.int }.sorted())
     }
 
     // endregion

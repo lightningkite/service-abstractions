@@ -83,6 +83,25 @@ abstract class ConcurrencyTests {
     }
 
     @Test
+    fun concurrentUpdateManyReportsExactlyTheChangesItMade() = runTest {
+        val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("cct_updateMany"))
+        collection.insert((1..concurrency).map { LargeTestModel(int = 0) })
+
+        val deletes = concurrency / 4
+        val results = inParallel(concurrency) { index ->
+            if (index < deletes) collection.deleteOne(Condition.Always) to emptyList()
+            else null to collection.updateMany(Condition.Always, LargeTestModel.int incrementBy 1).changes
+        }
+        val finalRows = results.mapNotNull { it.first } + collection.find(Condition.Always).toList()
+        val oldsByRow = results.flatMap { it.second }.groupBy({ it.old!!._id }, { it.old!!.int })
+
+        // A row incremented n times was 0, 1, ... n-1 before each change.  A repeat is a stale read, and an extra is a
+        // change reported on a row that was already deleted.
+        assertEquals(concurrency, finalRows.size)
+        for (row in finalRows) assertEquals((0 until row.int).toList(), oldsByRow[row._id].orEmpty().sorted())
+    }
+
+    @Test
     fun concurrentDeleteOneHandsEachRowToExactlyOneCaller() = runTest {
         val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("cct_claim"))
         val rows = (1..concurrency).map { LargeTestModel(int = it) }
