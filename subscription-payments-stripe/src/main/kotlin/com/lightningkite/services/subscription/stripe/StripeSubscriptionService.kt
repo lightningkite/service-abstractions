@@ -172,13 +172,11 @@ public class StripeSubscriptionService(
                     .build()
             )
 
-        // Set customer or customer creation
+        // Without a customer, subscription mode always creates one
         val customerId = request.customerId
         if (customerId != null) {
             paramsBuilder.setCustomer(customerId.value)
         } else {
-            val customerCreation = SessionCreateParams.CustomerCreation.ALWAYS
-            paramsBuilder.setCustomerCreation(customerCreation)
             request.customerEmail?.let { paramsBuilder.setCustomerEmail(it) }
         }
 

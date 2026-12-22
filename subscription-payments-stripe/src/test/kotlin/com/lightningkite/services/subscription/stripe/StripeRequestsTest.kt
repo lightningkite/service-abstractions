@@ -1,0 +1,57 @@
+package com.lightningkite.services.subscription.stripe
+
+import com.lightningkite.services.TestSettingContext
+import com.lightningkite.services.subscription.*
+import com.stripe.Stripe
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.test.runTest
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.URLDecoder
+import kotlin.test.*
+
+/** Checks requests against a local stand-in for Stripe's API. */
+class StripeRequestsTest {
+    private val requests = mutableListOf<Pair<String, Map<String, String>>>()
+    private var respond: (path: String, params: Map<String, String>) -> String = { _, _ -> "{}" }
+    private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+        createContext("/") { exchange ->
+            val form = exchange.requestURI.rawQuery ?: exchange.requestBody.readBytes().decodeToString()
+            val params = form.split('&').filter { it.isNotEmpty() }.associate {
+                URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8")
+            }
+            requests += exchange.requestURI.path to params
+            val response = respond(exchange.requestURI.path, params).toByteArray()
+            exchange.sendResponseHeaders(200, response.size.toLong())
+            exchange.responseBody.use { it.write(response) }
+        }
+        start()
+    }
+    private val service = StripeSubscriptionService("test", TestSettingContext(), "sk_test_abc123", "whsec_test")
+
+    @BeforeTest
+    fun useFake() = Stripe.overrideApiBase("http://127.0.0.1:${server.address.port}")
+
+    @AfterTest
+    fun stop() {
+        Stripe.overrideApiBase(Stripe.LIVE_API_BASE)
+        server.stop(0)
+    }
+
+    private val checkout = CheckoutSessionRequest(
+        priceId = SubscriptionPriceId("price_1"),
+        successUrl = "https://example.com/success",
+        cancelUrl = "https://example.com/cancel",
+    )
+
+    /** Stripe accepts `customer_creation` in payment and setup mode only; subscriptions always create a customer. */
+    @Test
+    fun checkoutWithoutACustomerLeavesCreatingOneToStripe() = runTest {
+        respond = { _, _ -> """{"id":"cs_1","object":"checkout.session","url":"https://checkout.example.com"}""" }
+        service.checkoutUrl(checkout.copy(customerEmail = "a@example.com"))
+        val params = requests.single().second
+        assertEquals("subscription", params["mode"])
+        assertEquals("a@example.com", params["customer_email"])
+        assertNull(params["customer_creation"])
+    }
+}
