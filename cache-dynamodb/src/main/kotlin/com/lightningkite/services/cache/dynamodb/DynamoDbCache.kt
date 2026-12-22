@@ -359,7 +359,7 @@ public class DynamoDbCache(
         new: T?,
         timeToLive: Duration?,
     ): Boolean {
-        if (expected == new) return true
+        if (expected == null && new == null) return true
         return telemetryTrace("compareAndSet", attributes = spanAttrs(key, timeToLive), dimensions = setOf(Cache.TelemetryKeys.casSuccess)) { span ->
             awaitReady()
             val now = Clock.default().now()
@@ -378,7 +378,7 @@ public class DynamoDbCache(
                                     ":now" to AttributeValue.fromN(now.epochSeconds.toString()),
                                 )
                             )
-                            // `expected == new` was ruled out above, so `expected == null` implies `new != null`.
+                            // Both being null was ruled out above.
                             it.item(item(key, new!!, serializer, now, timeToLive))
                         }.await()
                         true

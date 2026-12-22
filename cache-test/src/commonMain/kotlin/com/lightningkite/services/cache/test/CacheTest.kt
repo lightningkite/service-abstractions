@@ -381,4 +381,41 @@ abstract class CacheTest {
         assertEquals(null, cache.get<Int>(key))
         assertTrue(cache.setIfNotExists(key, 8))
     }
+
+    /** Extending a session or lock: the value stays the same, and the new TTL must still apply. */
+    @Test
+    fun modifyToSameValueAppliesTtl() {
+        val cache = cache ?: run {
+            println("Could not test because the cache is not supported on this system.")
+            return
+        }
+        runSuspendingTest {
+            val extended = "modify-same-extended-${Uuid.random()}"
+            cache.set(extended, 1, waitScale)
+            assertTrue(cache.modify<Int>(extended, timeToLive = waitScale * 20) { it })
+            val shortened = "modify-same-shortened-${Uuid.random()}"
+            cache.set(shortened, 1)
+            assertTrue(cache.modify<Int>(shortened, timeToLive = waitScale) { it })
+            delay(waitScale * 1.5)
+            assertEquals(1, cache.get<Int>(extended))
+            assertEquals(null, cache.get<Int>(shortened))
+        }
+    }
+
+    /** The new value being the expected one doesn't excuse [Cache.compareAndSet] from checking what's stored. */
+    @Test
+    fun compareAndSetToSameValueStillCompares() {
+        val cache = cache ?: run {
+            println("Could not test because the cache is not supported on this system.")
+            return
+        }
+        runSuspendingTest {
+            val key = "cas-same-${Uuid.random()}"
+            assertFalse(cache.compareAndSet(key, Int.serializer(), 1, 1))
+            cache.set(key, 2)
+            assertFalse(cache.compareAndSet(key, Int.serializer(), 1, 1))
+            assertTrue(cache.compareAndSet(key, Int.serializer(), 2, 2))
+            assertEquals(2, cache.get<Int>(key))
+        }
+    }
 }

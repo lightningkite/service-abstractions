@@ -229,8 +229,7 @@ public class MemcachedCache(
         timeToLive: Duration?,
     ): Boolean = telemetryTrace("compareAndSet", attributes = spanAttrs(key, timeToLive), dimensions = setOf(Cache.TelemetryKeys.casSuccess)) { span ->
         val result = withContext(Dispatchers.IO) {
-            // Early return if expected equals new
-            if (expected == new) return@withContext true
+                if (expected == null && new == null) return@withContext true
 
             // Get the current value with CAS token
             val getsResult = client.gets<String>(key)

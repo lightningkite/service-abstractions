@@ -257,8 +257,7 @@ end
         new: T?,
         timeToLive: Duration?,
     ): Boolean {
-        // Early return if expected equals new
-        if (expected == new) return true
+        if (expected == null && new == null) return true
 
         return telemetryTrace("compareAndSet", attributes = spanAttributes(key)) {
             val expectedJson = expected?.let { json.encodeToString(serializer, it) }

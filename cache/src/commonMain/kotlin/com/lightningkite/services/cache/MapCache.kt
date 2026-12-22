@@ -134,7 +134,7 @@ public class MapCache(
         new: T?,
         timeToLive: Duration?,
     ): Boolean {
-        if (expected == new) return true
+        if (expected == null && new == null) return true
         assertValidTtl(timeToLive)
         val clock = Clock.default()
         // Single compute call: read, compare, and swap atomically per-key, same as modify()'s CAS loop.
