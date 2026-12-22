@@ -1,5 +1,8 @@
 package com.lightningkite.services.database.sql
 
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.core.QueryBuilder
+import kotlin.test.assertFalse
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.database.*
 import com.lightningkite.services.database.test.*
@@ -46,5 +49,18 @@ class SqlRegexMatchesIgnoreCaseTest {
         val condition = Condition<LargeTestModel> { it.string.mapCondition(Condition.RegexMatches("^hello", ignoreCase = false)) }
         val results = collection.find(condition).toList()
         assertEquals(listOf(lower._id), results.map { it._id })
+    }
+
+    @Test
+    fun patternIsAParameter() = runTest {
+        val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("patternIsAParameter")) as SqlCollection<LargeTestModel>
+        val condition = Condition<LargeTestModel> { it.string.mapCondition(Condition.RegexMatches("""back\slash'quote""")) }
+        val format = SqlMapFormat(EmptySerializersModule())
+        val sql = transaction(Database.connect("jdbc:h2:mem:patternIsAParameter", "org.h2.Driver")) {
+            QueryBuilder(prepared = true).append(
+                condition(condition, LargeTestModel.serializer(), collection.schema, format, SqlConditionContext(collection.schema, format))
+            ).toString()
+        }
+        assertFalse(sql.contains("back"), sql)
     }
 }

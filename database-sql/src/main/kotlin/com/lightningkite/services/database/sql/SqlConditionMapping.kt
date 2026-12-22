@@ -296,7 +296,9 @@ private fun <T> condition(
             try {
                 @Suppress("UNCHECKED_CAST")
                 val col = fieldSet.single as Column<String>
-                RegexpOp(col, stringLiteral(condition.pattern), !condition.ignoreCase)
+                @Suppress("UNCHECKED_CAST")
+                val pattern = sqlLiteralOfSomeKind(TextColumnType(), condition.pattern) as Expression<String>
+                RegexpOp(col, pattern, !condition.ignoreCase)
             } catch (_: Exception) {
                 unsupported()
             }
