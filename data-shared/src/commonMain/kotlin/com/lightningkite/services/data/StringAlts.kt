@@ -225,7 +225,7 @@ public inline fun String.trimmedCaseless(): TrimmedCaselessString = TrimmedCasel
 @JvmInline
 public value class EmailAddress @Deprecated("Use String.toEmailAddress()") constructor(override val raw: String) : IsRawString {
     init {
-        requireNormalized(raw.isEmpty() || (raw == raw.trim().lowercase() && emailRegex.matches(raw))) {
+        requireNormalized(raw.isEmpty() || (raw.length <= MAX_LENGTH && raw == raw.trim().lowercase() && emailRegex.matches(raw))) {
             "$raw is not a lowercase, trimmed email address."
         }
     }
@@ -234,6 +234,9 @@ public value class EmailAddress @Deprecated("Use String.toEmailAddress()") const
         /** The empty placeholder for "not provided yet", for use as a default in draft models. */
         @Suppress("DEPRECATION")
         public val EMPTY: EmailAddress = EmailAddress("")
+
+        /** The longest local part (64) and domain (255) with the @ between them; [emailRegex] overflows the stack on very long text. */
+        internal const val MAX_LENGTH: Int = 320
 
         private val commentRegex = Regex("\\([^)]+\\)")
 
@@ -307,7 +310,7 @@ public value class EmailAddress @Deprecated("Use String.toEmailAddress()") const
 @Suppress("DEPRECATION")
 public fun String.toEmailAddressOrNull(): EmailAddress? {
     val fixed = this.trim().lowercase()
-    return if (EmailAddress.emailRegex.matches(fixed)) EmailAddress(fixed) else null
+    return if (fixed.length <= EmailAddress.MAX_LENGTH && EmailAddress.emailRegex.matches(fixed)) EmailAddress(fixed) else null
 }
 
 /**
