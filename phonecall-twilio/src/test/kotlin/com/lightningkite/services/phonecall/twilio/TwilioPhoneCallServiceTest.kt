@@ -786,4 +786,21 @@ class TwilioPhoneCallServiceTest {
             "Valid DTMF digits (0-9, *, #, w) should be sent through unmodified. TwiML: $capturedTwiml"
         )
     }
+
+    @Test
+    fun testRenderInstructions_voiceAttributesAreEscaped() {
+        val service = TwilioPhoneCallService(
+            name = "test",
+            context = testContext,
+            account = "AC1234567890",
+            authToken = "authtoken123",
+            defaultFrom = "+15551234567"
+        )
+
+        val twiml = service.renderInstructions(
+            CallInstructions.Say("Hi", voice = TtsVoice(name = "a\"b", language = "en\"US"))
+        )
+
+        assertTrue(twiml.contains("voice=\"a&quot;b\" language=\"en&quot;US\""), twiml)
+    }
 }

@@ -1081,7 +1081,7 @@ public class TwilioPhoneCallService(
         }
         // If SSML is enabled, text is already SSML markup and should not be escaped
         val content = if (voice.ssml) text else escapeXml(text)
-        appendLine("""  <Say voice="$voiceAttr" language="${voice.language}" loop="$loop">$content</Say>""")
+        appendLine("""  <Say voice="${escapeXml(voiceAttr)}" language="${escapeXml(voice.language)}" loop="$loop">$content</Say>""")
     }
 
     private fun buildTwimlInternal(block: StringBuilder.() -> Unit): String {
