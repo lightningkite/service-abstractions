@@ -5,6 +5,7 @@ import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.cache.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.serializer
@@ -12,6 +13,7 @@ import org.junit.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -325,5 +327,14 @@ class MemcachedCacheEdgeCaseTest {
         val encoded = c.json.encodeToString(TestData.serializer(), TestData("test", 42))
         assertTrue(encoded.contains("test"))
         assertTrue(encoded.contains("42"))
+    }
+
+    @Test
+    fun subSecondTimeToLiveStillExpires() = runBlocking {
+        assumeTrue("Memcached not available", cache != null)
+        val key = "sub-second-ttl-${System.currentTimeMillis()}"
+        cache!!.set(key, 1, 200.milliseconds)
+        delay(2.seconds)
+        assertNull(cache!!.get<Int>(key))
     }
 }

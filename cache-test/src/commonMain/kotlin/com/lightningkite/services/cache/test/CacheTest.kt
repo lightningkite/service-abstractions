@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.builtins.serializer
 import kotlin.test.*
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
@@ -432,6 +433,27 @@ abstract class CacheTest {
             assertEquals(2, cache.add(key, 1))
             delay(waitScale * 1.5)
             assertEquals(2, cache.get<Int>(key))
+        }
+    }
+
+    @Test
+    fun longTimeToLiveDoesNotExpireEarly() {
+        val cache = cache ?: run {
+            println("Could not test because the cache is not supported on this system.")
+            return
+        }
+        runSuspendingTest {
+            val key = "long-ttl-${Uuid.random()}"
+            cache.set(key, 1, 60.days)
+            assertEquals(1, cache.get<Int>(key))
+            assertEquals(2, cache.add(key, 1, 60.days))
+            assertEquals(2, cache.get<Int>(key))
+            assertTrue(cache.compareAndSet(key, Int.serializer(), 2, 3, 60.days))
+            assertEquals(3, cache.get<Int>(key))
+            cache.remove(key)
+            assertTrue(cache.setIfNotExists(key, 4, 60.days))
+            assertFalse(cache.setIfNotExists(key, 5, 60.days))
+            cache.remove(key)
         }
     }
 }
