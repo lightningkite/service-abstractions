@@ -36,7 +36,7 @@ internal fun KSTypeReference.resolveOrFail(): KSType {
         "KSP could not resolve $this $place, which the generated fields depend on. " +
             "Either nothing in this module or its dependencies declares it, or KSP 2.3.13 lost a library because KSP " +
             "tasks ran at the same time (https://github.com/google/ksp/issues/3286): use KSP 2.3.14 or later, " +
-            "or build with --no-parallel."
+            "or build with --max-workers=1."
     }
     return type
 }
