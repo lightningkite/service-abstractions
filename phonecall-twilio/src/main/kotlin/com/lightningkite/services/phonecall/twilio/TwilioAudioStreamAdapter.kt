@@ -225,7 +225,7 @@ public class TwilioAudioStreamAdapter(
                 val digit = dtmfObj["digit"]?.jsonPrimitive?.contentOrNull
                     ?: throw IllegalArgumentException("Missing 'digit' in dtmf event")
 
-                logger.debug { "DTMF received: $digit on stream $streamSid" }
+                logger.debug { "DTMF received on stream $streamSid" }
 
                 AudioStreamEvent.Dtmf(
                     callId = "",

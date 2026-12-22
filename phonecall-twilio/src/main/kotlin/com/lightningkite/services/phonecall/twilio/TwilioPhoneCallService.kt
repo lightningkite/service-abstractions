@@ -895,7 +895,7 @@ public class TwilioPhoneCallService(
 
             span.enrich(TelemetryAttributes {
                 params["CallSid"]?.let { put(TelemetryKey.OfString("phonecall.call_id"), it) }
-                params["Digits"]?.let { put(TelemetryKey.OfString("phonecall.dtmf.digits"), it) }
+                params["Digits"]?.let { put(TelemetryKey.OfLong("phonecall.dtmf.count"), it.length.toLong()) }
             })
 
             DtmfEvent(
