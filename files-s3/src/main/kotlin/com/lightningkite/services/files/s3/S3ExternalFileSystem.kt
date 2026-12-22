@@ -722,7 +722,9 @@ public class S3ExternalFileSystem(
         now: java.time.Instant = java.time.Instant.now(),
     ) {
         if (signedUrlDuration == null) return
-        val params = queryParams.split('&').associate {
+        // The signature covers only what precedes it, so nothing after it may supply a parameter.
+        val signedParams = queryParams.substringBefore("&X-Amz-Signature=")
+        val params = signedParams.split('&').associate {
             URLDecoder.decode(it.substringBefore('='), Charsets.UTF_8) to URLDecoder.decode(
                 it.substringAfter('=', ""), Charsets.UTF_8
             )
@@ -736,7 +738,7 @@ public class S3ExternalFileSystem(
         }
         val algorithm = param("X-Amz-Algorithm")
         val date = param("X-Amz-Date")
-        val presentedSignature = param("X-Amz-Signature")
+        val presentedSignature = queryParams.substringAfter("&X-Amz-Signature=", "").substringBefore('&')
         val expiresSeconds = param("X-Amz-Expires").toLongOrNull()
             ?: throw IllegalArgumentException("Query parameter 'X-Amz-Expires' is not a number.")
         val expiresAt = try {
@@ -748,7 +750,7 @@ public class S3ExternalFileSystem(
         val canonicalRequest = """
         GET
         ${"/" + unixPathOf(path).aggressiveEncodeURLPath().removePrefix("/")}
-        ${queryParams.substringBefore("&X-Amz-Signature=").split('&').sorted().joinToString("&")}
+        ${signedParams.split('&').sorted().joinToString("&")}
         host:${bucket}.s3.${region.id()}.amazonaws.com
 
         host

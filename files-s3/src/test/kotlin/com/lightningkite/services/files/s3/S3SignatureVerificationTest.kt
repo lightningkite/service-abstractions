@@ -128,4 +128,16 @@ class S3SignatureVerificationTest {
             system.assertSignatureValid(file.path, params, now = java.time.Instant.now().plusSeconds(3600 + 60))
         }
     }
+
+    @Test
+    fun parametersAfterTheSignatureAreIgnored() {
+        val system = system()
+        val file = system.root.then("folder/test.txt")
+        val params = file.signedUrl.substringAfter('?') + "&X-Amz-Expires=9999999999"
+
+        system.assertSignatureValid(file.path, params, now = java.time.Instant.now())
+        assertFailsWith<IllegalArgumentException> {
+            system.assertSignatureValid(file.path, params, now = java.time.Instant.now().plusSeconds(3600 + 60))
+        }
+    }
 }
