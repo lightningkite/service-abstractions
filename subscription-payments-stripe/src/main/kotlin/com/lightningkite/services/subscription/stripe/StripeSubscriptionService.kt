@@ -180,21 +180,19 @@ public class StripeSubscriptionService(
             request.customerEmail?.let { paramsBuilder.setCustomerEmail(it) }
         }
 
-        // Trial period
-        request.trialPeriodDays?.let { days ->
-            paramsBuilder.setSubscriptionData(
-                SessionCreateParams.SubscriptionData.builder()
-                    .setTrialPeriodDays(days.toLong())
-                    .build()
-            )
-        }
+        paramsBuilder.setSubscriptionData(
+            SessionCreateParams.SubscriptionData.builder()
+                .putAllMetadata(request.metadata)
+                .apply { request.trialPeriodDays?.let { setTrialPeriodDays(it.toLong()) } }
+                .build()
+        )
 
         // Promo codes
         if (request.allowPromotionCodes) {
             paramsBuilder.setAllowPromotionCodes(true)
         }
 
-        // Metadata
+        // Metadata of the session itself, which the checkout.session.completed event carries
         request.metadata.forEach { (k, v) -> paramsBuilder.putMetadata(k, v) }
 
         val session = Session.create(paramsBuilder.build())

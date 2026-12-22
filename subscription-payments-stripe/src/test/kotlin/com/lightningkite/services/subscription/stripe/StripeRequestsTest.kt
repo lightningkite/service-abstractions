@@ -54,4 +54,14 @@ class StripeRequestsTest {
         assertEquals("a@example.com", params["customer_email"])
         assertNull(params["customer_creation"])
     }
+
+    @Test
+    fun checkoutStoresMetadataWithTheSubscription() = runTest {
+        respond = { _, _ -> """{"id":"cs_1","object":"checkout.session","url":"https://checkout.example.com"}""" }
+        service.checkoutUrl(checkout.copy(metadata = mapOf("org" to "7"), trialPeriodDays = 14))
+        val params = requests.single().second
+        assertEquals("7", params["metadata[org]"])
+        assertEquals("7", params["subscription_data[metadata][org]"])
+        assertEquals("14", params["subscription_data[trial_period_days]"])
+    }
 }
