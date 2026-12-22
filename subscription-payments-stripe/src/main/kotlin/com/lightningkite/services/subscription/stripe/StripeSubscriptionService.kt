@@ -265,6 +265,7 @@ public class StripeSubscriptionService(
     ) { span ->
         val params = SubscriptionListParams.builder()
             .setCustomer(customerId.value)
+            .setLimit(100)
             .build()
 
         val subscriptions = com.stripe.model.Subscription.list(params).autoPagingIterable().map { it.toSubscription() }

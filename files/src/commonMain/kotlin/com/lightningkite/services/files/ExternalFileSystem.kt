@@ -149,7 +149,7 @@ public interface ExternalFileSystem : Service {
      *
      * The default implementation downloads then re-uploads, which works across file systems;
      * implementations may override this to optimize same-system copies (e.g. server-side copy).
-     * Copying a file onto itself leaves it as it is.
+     * Copying a file onto itself, through the same [ExternalFileSystem] instance, leaves it as it is.
      *
      * @throws IllegalArgumentException if the source file doesn't exist
      */
@@ -172,7 +172,8 @@ public interface ExternalFileSystem : Service {
      *
      * This ensures the copy succeeds before deleting the source to prevent data loss. It is
      * still not fully atomic - if the delete fails after a successful copy, the file will
-     * exist in both locations. Moving a file onto itself leaves it as it is.
+     * exist in both locations. Moving a file onto itself, through the same [ExternalFileSystem]
+     * instance, leaves it as it is.
      *
      * @throws IllegalArgumentException if the source file doesn't exist
      */
