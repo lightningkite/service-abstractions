@@ -13,6 +13,7 @@ import org.junit.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import kotlin.test.*
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -345,5 +346,14 @@ class MemcachedCacheEdgeCaseTest {
         val key = "subtract-missing-${System.currentTimeMillis()}"
         assertEquals(0, cache!!.add(key, -5))
         assertEquals(0, cache!!.get<Int>(key))
+    }
+
+    /** Memcached takes dates as 32-bit seconds, which end in 2038. */
+    @Test
+    fun timeToLivePast2038DoesNotExpireEarly() = runBlocking {
+        assumeTrue("Memcached not available", cache != null)
+        val key = "very-long-ttl-${System.currentTimeMillis()}"
+        cache!!.set(key, 1, (20 * 365).days)
+        assertEquals(1, cache!!.get<Int>(key))
     }
 }

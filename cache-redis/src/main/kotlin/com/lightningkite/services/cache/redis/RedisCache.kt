@@ -74,14 +74,12 @@ public class RedisCache(
     public companion object {
         public fun Cache.Settings.Companion.redis(url: String): Cache.Settings = Cache.Settings("redis://$url")
 
-        // Lua script: atomic INCRBY + PEXPIRE or PERSIST.
-        // KEYS[1] = key, ARGV[1] = delta, ARGV[2] = ttl ms (or "" for no expiration)
+        // Lua script: atomic INCRBY + conditional PEXPIRE.
+        // KEYS[1] = key, ARGV[1] = delta, ARGV[2] = ttl ms (or "" to skip)
         internal const val LUA_ADD: String = """
 local v = redis.call('INCRBY', KEYS[1], ARGV[1])
 if ARGV[2] ~= '' then
     redis.call('PEXPIRE', KEYS[1], ARGV[2])
-else
-    redis.call('PERSIST', KEYS[1])
 end
 return v
 """

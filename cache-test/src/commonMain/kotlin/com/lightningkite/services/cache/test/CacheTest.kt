@@ -420,22 +420,6 @@ abstract class CacheTest {
         }
     }
 
-    /** Null means no expiration for [Cache.add] too, as [modifyOmittedTtlStripsExistingExpiry] checks for modify. */
-    @Test
-    fun addOmittedTtlStripsExistingExpiry() {
-        val cache = cache ?: run {
-            println("Could not test because the cache is not supported on this system.")
-            return
-        }
-        runSuspendingTest {
-            val key = "add-ttl-strip-${Uuid.random()}"
-            cache.set(key, 1, waitScale)
-            assertEquals(2, cache.add(key, 1))
-            delay(waitScale * 1.5)
-            assertEquals(2, cache.get<Int>(key))
-        }
-    }
-
     @Test
     fun longTimeToLiveDoesNotExpireEarly() {
         val cache = cache ?: run {

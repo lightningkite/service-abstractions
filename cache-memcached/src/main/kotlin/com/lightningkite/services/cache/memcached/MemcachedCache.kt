@@ -140,12 +140,12 @@ public class MemcachedCache(
 
     /**
      * Memcached's form of [timeToLive]: whole seconds, where 0 means never.
-     * It reads anything over 30 days as a Unix timestamp, so those are sent as one.
+     * It reads anything over 30 days as a Unix timestamp, so those are sent as one, no later than 2038.
      */
     private fun expirationTime(timeToLive: Duration?): Int {
         if (timeToLive == null) return 0
-        val seconds = ceil(timeToLive.toDouble(DurationUnit.SECONDS)).toLong()
-        return (if (seconds > 30.days.inWholeSeconds) Clock.System.now().epochSeconds + seconds else seconds).toInt()
+        if (timeToLive <= 30.days) return ceil(timeToLive.toDouble(DurationUnit.SECONDS)).toInt()
+        return (Clock.System.now() + timeToLive).epochSeconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 
     /** Establishes the underlying XMemcached client. Optional — every operation does this lazily. */
@@ -221,7 +221,9 @@ public class MemcachedCache(
                 } else {
                     client.decr(key, -value, 0)
                 }
-                client.touch(key, expirationTime(timeToLive))
+                timeToLive?.let {
+                    client.touch(key, expirationTime(it))
+                }
                 result
             }
         }
@@ -241,7 +243,7 @@ public class MemcachedCache(
         timeToLive: Duration?,
     ): Boolean = telemetryTrace("compareAndSet", attributes = spanAttrs(key, timeToLive), dimensions = setOf(Cache.TelemetryKeys.casSuccess)) { span ->
         val result = withContext(Dispatchers.IO) {
-                if (expected == null && new == null) return@withContext true
+            if (expected == null && new == null) return@withContext true
 
             // Get the current value with CAS token
             val getsResult = client.gets<String>(key)
