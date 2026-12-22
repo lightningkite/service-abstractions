@@ -163,6 +163,13 @@ class KotlinxIoExternalFileSystemTest : FileSystemTests() {
         assertFailsWith<IllegalArgumentException> {
             kfileSystem.root.then(".signingKey").put(TypedData(Data.Text("x"), MediaType.Text.Plain))
         }
+        // Some disks ignore case, so other spellings reach the same file.
+        assertFailsWith<IllegalArgumentException> {
+            kfileSystem.root.then(".SIGNINGKEY").put(TypedData(Data.Text("x"), MediaType.Text.Plain))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            kfileSystem.root.then(".Metadata", "x").put(TypedData(Data.Text("x"), MediaType.Text.Plain))
+        }
         // Nested paths named .signingKey are unaffected - only the top-level file is reserved.
         kfileSystem.root.then("subfolder/.signingKey").put(TypedData(Data.Text("x"), MediaType.Text.Plain))
     }

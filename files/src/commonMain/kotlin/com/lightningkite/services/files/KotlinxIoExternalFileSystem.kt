@@ -286,8 +286,10 @@ public class KotlinxIoExternalFileSystem(
      * The parts of the root that back the file system itself and so are not addressable through the
      * public API: the signing key and the sidecar subtree.
      */
-    private fun ExternalPath.isReserved(): Boolean =
-        parts.firstOrNull().let { it == signingKeyFile || it == metadataDirectory }
+    private fun ExternalPath.isReserved(): Boolean = parts.firstOrNull().let {
+        // macOS and Windows disks usually ignore case.
+        it.equals(signingKeyFile, ignoreCase = true) || it.equals(metadataDirectory, ignoreCase = true)
+    }
 
     /**
      * Rejects paths that must not reach the disk:
