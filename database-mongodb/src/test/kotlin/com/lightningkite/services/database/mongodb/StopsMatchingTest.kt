@@ -65,7 +65,8 @@ class StopsMatchingTest {
 
     @Test
     fun updateManyLeavesARowThatStoppedMatchingJustBeforeTheWrite() = runTest {
-        // It is reported all the same, as the KDoc says: the server only counts the rows it changed.
-        updateManyInterruptedBefore("update", 1, "updateManyStopsMatchingLate")
+        val changes = updateManyInterruptedBefore("update", 1, "updateManyStopsMatchingLate")
+        // The unchanged row is reported too, as the KDoc says: the server only counts the rows it changed.
+        assertEquals(listOf(0, 1, 2), changes.map { it.old!!.int }.sorted())
     }
 }

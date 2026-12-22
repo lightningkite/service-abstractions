@@ -350,7 +350,7 @@ public class MongoDatabase(
                                     )
                                 else throw e
                             } catch (e: MongoException) {
-                                // The driver replaces lost connections itself.  Don't call disconnect() here: it closes the
+                                // The driver opens new connections itself.  Don't call disconnect() here: it closes the
                                 // client other operations are using.  A cleared pool means another operation lost its
                                 // connection while this one waited for one.
                                 if (tries < 2 && (e is MongoSocketException || e is MongoConnectionPoolClearedException))

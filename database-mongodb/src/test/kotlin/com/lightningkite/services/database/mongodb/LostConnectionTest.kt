@@ -17,6 +17,7 @@ import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Loses connections between the driver and a real server, so the driver's and [MongoDatabase]'s own recovery run. */
 class LostConnectionTest {
@@ -128,7 +129,13 @@ class LostConnectionTest {
     @Test
     fun operationsRunningTogetherAllRecoverFromLosingEveryConnection() = runTest {
         val losing = AtomicBoolean()
-        val database = lossyDatabase { if (losing.get()) Lose.Request else Lose.Nothing }
+        val lost = AtomicInteger()
+        val database = lossyDatabase {
+            if (losing.get()) {
+                if ("findAndModify" in it) lost.incrementAndGet()
+                Lose.Request
+            } else Lose.Nothing
+        }
         val table = database.prepare(DatabaseTableDefinition(LargeTestModel.serializer(), "losesEveryConnection"))
         val rows = table.insert(List(50) { LargeTestModel(int = it) })
         val changed = withContext(Dispatchers.Default) {
@@ -145,6 +152,7 @@ class LostConnectionTest {
             updates.awaitAll()
         }
         assertEquals(rows.toSet(), changed.toSet())
+        assertTrue(lost.get() > 0, "no update lost its connection")
     }
 
     @Test

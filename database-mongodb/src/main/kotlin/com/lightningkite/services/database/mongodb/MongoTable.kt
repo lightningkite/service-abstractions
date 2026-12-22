@@ -582,10 +582,10 @@ public class MongoTable<Model : Any>(
      *   containing a [Condition.GeoDistance] isn't checked again.
      * - Old values were read just before the write, so a change someone else makes in between is missing from them.  A row
      *   that stops matching in between, or is deleted, is reported though it wasn't changed.  [updateOne] has neither problem.
-     * - A lost connection is retried.  If it was lost after the server got the command, up to 1000 rows that still match are
-     *   changed twice.  They are reported once.
-     * - If this throws (a timeout, a row that can't be decoded, retries running out) or is cancelled, earlier rows stay
-     *   changed and aren't reported.  A row that can't be decoded stops the update before its 1000 are changed.
+     * - A lost connection, or a socket timeout if one is set, is retried up to twice.  If the server had already got the
+     *   command, up to 1000 rows that still match are changed again each time.  They are reported once.
+     * - If this throws or is cancelled, earlier rows, and possibly some of the current 1000, stay changed and aren't
+     *   reported.  A row that can't be decoded stops the update before any of its 1000 are changed.
      */
     override suspend fun updateMany(
         condition: Condition<Model>,
@@ -701,6 +701,8 @@ public class MongoTable<Model : Any>(
      *
      * A row that stops matching after it's found is neither deleted nor returned, except that a [Condition.GeoDistance]
      * isn't checked again.
+     *
+     * If the connection is lost after the server deleted a chunk, those rows are missing from the returned list.
      *
      * The non-atomic chunked bulk delete is preserved because the per-id atomic alternative is
      * orders of magnitude slower (N round-trips vs N/1000) and the imperfect atomicity is
