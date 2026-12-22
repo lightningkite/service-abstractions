@@ -99,7 +99,13 @@ internal object MimeParser {
                 part.fileName != null
             ) {
 
-                val filename = part.fileName?.let(MimeUtility::decodeText) ?: "attachment_${attachments.size}"
+                val filename = part.fileName?.let {
+                    try {
+                        MimeUtility.decodeText(it)
+                    } catch (e: UnsupportedEncodingException) {
+                        it
+                    }
+                } ?: "attachment_${attachments.size}"
                 val contentType = MediaType(part.contentType.substringBefore(';').trim())
                 val contentId = part.getHeader("Content-ID")?.firstOrNull()?.trim('<', '>')
 

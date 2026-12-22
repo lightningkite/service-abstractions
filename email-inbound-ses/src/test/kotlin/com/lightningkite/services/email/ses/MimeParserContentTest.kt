@@ -34,8 +34,14 @@ class MimeParserContentTest {
 
                 x
             """,
+            """
+                Content-Type: application/pdf
+                Content-Disposition: attachment; filename="=?x-not-a-charset?B?YWJj?="
+
+                x
+            """,
         )
-        assertEquals(listOf("Résumé.pdf", "Résumé.pdf"), MimeParser.extractAttachments(message).map { it.filename })
+        assertEquals(listOf("Résumé.pdf", "Résumé.pdf", "=?x-not-a-charset?B?YWJj?="), MimeParser.extractAttachments(message).map { it.filename })
     }
 
     @Test
