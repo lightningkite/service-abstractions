@@ -44,6 +44,13 @@ public class MailgunEmailService(
         }
     }
 
+    /** RFC 5322 only allows punctuation in a name inside quotes. */
+    private fun EmailAddressWithName.toHeader(): String {
+        val name = label ?: return value.raw
+        if (name.none { it in "()<>[]:;@\\,.\"" }) return "$name <${value.raw}>"
+        return "\"${name.replace("\\", "\\\\").replace("\"", "\\\"")}\" <${value.raw}>"
+    }
+
     private suspend fun sendImpl(email: Email) {
         // Read attachment bytes here (suspend context); FormBuilder.append's bodyBuilder is not suspend.
         val attachmentBytes = email.attachments.map { it to it.typedData.data.bytes() }
@@ -54,11 +61,10 @@ public class MailgunEmailService(
                 // email.from.value (the address the caller actually configured) must be honored when
                 // present — falling back to noreply@$domain unconditionally silently broke reply-to
                 // flows and DKIM/sender-alignment for any caller-specified sender.
-                val fromAddress = email.from?.value?.raw ?: "noreply@$domain"
-                append("from", email.from?.label?.let { "$it <$fromAddress>" } ?: fromAddress)
-                email.to.forEach {
-                    append("to", it.value.raw)
-                }
+                append("from", email.from?.toHeader() ?: "noreply@$domain")
+                email.to.forEach { append("to", it.toHeader()) }
+                email.cc.forEach { append("cc", it.toHeader()) }
+                email.bcc.forEach { append("bcc", it.toHeader()) }
                 append("subject", email.subject)
                 append("text", email.plainText)
                 append("html", email.html)

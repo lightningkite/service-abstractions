@@ -18,6 +18,7 @@ import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.readByteArray
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -139,5 +140,28 @@ class MailgunEmailServiceTest {
                 typedData = TypedData.text("x", MediaType.Text.Plain)
             )
         }
+    }
+
+    /** The values of every form field called [name], from a raw multipart body. */
+    private fun String.fields(name: String): List<String> =
+        Regex("""name="?${Regex.escape(name)}"?\r\n(?:[^\r\n]+\r\n)*\r\n(.*?)\r\n--""", RegexOption.DOT_MATCHES_ALL)
+            .findAll(this).map { it.groupValues[1] }.toList()
+
+    @Test
+    fun send_reachesEveryRecipientWithTheirName() = runTest {
+        var body = ""
+        val svc = service(client { body = it; HttpStatusCode.OK to "{}" })
+        svc.send(
+            Email(
+                subject = "Test",
+                to = listOf(EmailAddressWithName("a@example.com", "Ann"), EmailAddressWithName("b@example.com")),
+                cc = listOf(EmailAddressWithName("c@example.com", "Smith, \"Cy\"")),
+                bcc = listOf(EmailAddressWithName("d@example.com")),
+                plainText = "body",
+            )
+        )
+        assertEquals(listOf("Ann <a@example.com>", "b@example.com"), body.fields("to"))
+        assertEquals(listOf("\"Smith, \\\"Cy\\\"\" <c@example.com>"), body.fields("cc"))
+        assertEquals(listOf("d@example.com"), body.fields("bcc"))
     }
 }
