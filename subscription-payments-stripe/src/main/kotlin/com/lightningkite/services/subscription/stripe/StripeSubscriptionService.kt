@@ -380,7 +380,7 @@ public class StripeSubscriptionService(
                     SubscriptionEvent.CheckoutCompleted(
                         providerEventId = event.id,
                         sessionId = CheckoutSessionId(session.id),
-                        customerId = SubscriptionCustomerId(session.customer),
+                        customerId = SubscriptionCustomerId(session.customer ?: return null),
                         subscriptionId = session.subscription?.let { SubscriptionId(it) },
                         metadata = session.metadata ?: emptyMap()
                     )
@@ -435,7 +435,7 @@ public class StripeSubscriptionService(
                     SubscriptionEvent.PaymentSucceeded(
                         providerEventId = event.id,
                         subscriptionId = SubscriptionId(
-                            invoice.parent.subscriptionDetails?.subscription ?: return null
+                            invoice.parent?.subscriptionDetails?.subscription ?: return null
                         ),
                         customerId = SubscriptionCustomerId(invoice.customer),
                         amountCents = invoice.amountPaid,
@@ -448,7 +448,7 @@ public class StripeSubscriptionService(
                     SubscriptionEvent.PaymentFailed(
                         providerEventId = event.id,
                         subscriptionId = SubscriptionId(
-                            invoice.parent.subscriptionDetails?.subscription ?: return null
+                            invoice.parent?.subscriptionDetails?.subscription ?: return null
                         ),
                         customerId = SubscriptionCustomerId(invoice.customer),
                         amountCents = invoice.amountDue,

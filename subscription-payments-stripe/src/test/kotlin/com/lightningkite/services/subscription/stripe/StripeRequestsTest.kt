@@ -1,8 +1,12 @@
 package com.lightningkite.services.subscription.stripe
 
 import com.lightningkite.services.TestSettingContext
+import com.lightningkite.services.data.Data
+import com.lightningkite.services.data.MediaType
+import com.lightningkite.services.data.TypedData
 import com.lightningkite.services.subscription.*
 import com.stripe.Stripe
+import com.stripe.net.Webhook
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.test.runTest
 import java.net.InetAddress
@@ -10,7 +14,7 @@ import java.net.InetSocketAddress
 import java.net.URLDecoder
 import kotlin.test.*
 
-/** Checks requests against a local stand-in for Stripe's API. */
+/** Checks requests against a local stand-in for Stripe's API, and correctly signed webhook events. */
 class StripeRequestsTest {
     private val requests = mutableListOf<Pair<String, Map<String, String>>>()
     private var respond: (path: String, params: Map<String, String>) -> String = { _, _ -> "{}" }
@@ -77,5 +81,38 @@ class StripeRequestsTest {
         val subscriptions = service.getSubscriptions(SubscriptionCustomerId("cus_1"))
         assertEquals((1..12).map { "sub_$it" }, subscriptions.map { it.id.value })
         assertEquals(listOf("cus_1", "cus_1"), requests.map { it.second["customer"] })
+    }
+
+    private suspend fun receive(type: String, data: String): SubscriptionEvent? {
+        val payload = """{"id":"evt_1","object":"event","api_version":"${Stripe.API_VERSION}","type":"$type","data":{"object":$data}}"""
+        val timestamp = System.currentTimeMillis() / 1000
+        val signature = Webhook.Util.computeHmacSha256("whsec_test", "$timestamp.$payload")
+        return service.onEvent.parse(
+            queryParameters = emptyList(),
+            headers = mapOf("Stripe-Signature" to listOf("t=$timestamp,v1=$signature")),
+            body = TypedData(Data.Text(payload), MediaType.Application.Json),
+        )
+    }
+
+    @Test
+    fun subscriptionInvoiceIsReported() = runTest {
+        val event = receive(
+            "invoice.payment_succeeded",
+            """{"id":"in_1","object":"invoice","customer":"cus_1","amount_paid":500,"currency":"usd",
+                "parent":{"type":"subscription_details","subscription_details":{"subscription":"sub_1"}}}"""
+        )
+        assertEquals("sub_1", assertIs<SubscriptionEvent.PaymentSucceeded>(event).subscriptionId.value)
+    }
+
+    @Test
+    fun invoiceOutsideASubscriptionIsIgnored() = runTest {
+        for (type in listOf("invoice.payment_succeeded", "invoice.payment_failed")) assertNull(
+            receive(type, """{"id":"in_1","object":"invoice","customer":"cus_1","amount_paid":500,"amount_due":500,"currency":"usd","parent":null}""")
+        )
+    }
+
+    @Test
+    fun oneTimeCheckoutIsIgnored() = runTest {
+        assertNull(receive("checkout.session.completed", """{"id":"cs_1","object":"checkout.session","mode":"payment","customer":null}"""))
     }
 }
