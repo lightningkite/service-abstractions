@@ -80,7 +80,7 @@ public class MongoDatabase(
 ) : Database, VectorDatabase {
 
     public companion object {
-        internal val isServerless: Boolean by lazy {
+        private val isServerless: Boolean by lazy {
             System.getenv("FUNCTIONS_WORKER_RUNTIME") != null || System.getenv("AWS_EXECUTION_ENV") != null
         }
 

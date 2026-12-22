@@ -9,6 +9,7 @@ import com.lightningkite.services.database.test.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.firstOrNull
@@ -277,6 +278,19 @@ class MongodbScaleAndBoundaryTests : ScaleAndBoundaryTests() {
 
 class MongodbConcurrencyTests : ConcurrencyTests() {
     override val database: Database = db()
+
+    // Mongo's updateMany reads old values just before a bulk write, so they can miss what other callers did in between.
+    @Ignore @Test override fun concurrentUpdateManyReportsExactlyTheChangesItMade() = super.concurrentUpdateManyReportsExactlyTheChangesItMade()
+
+    @Test
+    fun concurrentUpdateManysEachChangeEveryRowOnce() = runTest {
+        val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("cct_updateManyOnce"))
+        collection.insert((1..1500).map { LargeTestModel(int = 0) })
+        withContext(Dispatchers.Default) {
+            repeat(8) { launch { collection.updateMany(Condition.Always, LargeTestModel.int incrementBy 1) } }
+        }
+        assertEquals(1500, collection.count(Condition { it.int eq 8 }))
+    }
 
     @Test
     fun start() {

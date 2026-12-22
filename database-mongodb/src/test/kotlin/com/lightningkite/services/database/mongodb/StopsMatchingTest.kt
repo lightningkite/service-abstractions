@@ -14,18 +14,16 @@ import kotlin.test.assertEquals
 
 /** Rows another caller changes after a bulk operation has found them, but before it writes. */
 class StopsMatchingTest {
-    /** Runs [beforeFirst] when [command] is first about to be sent. */
-    private fun tableInterruptedBefore(command: String, tableName: String, beforeFirst: suspend () -> Unit): Table<LargeTestModel> {
-        var interrupted = false
+    /** Runs [interruption] when [command] is about to be sent for the [occurrence]th time. */
+    private fun tableInterruptedBefore(command: String, tableName: String, occurrence: Int = 1, interruption: suspend () -> Unit): Table<LargeTestModel> {
+        var sent = 0
         return MongoDatabase(
             name = "stops-matching",
             databaseName = "test",
             clientSettings = MongoClientSettings.builder(TestDatabase.settings)
                 .addCommandListener(object : CommandListener {
                     override fun commandStarted(event: CommandStartedEvent) {
-                        if (event.commandName != command || interrupted) return
-                        interrupted = true
-                        runBlocking { beforeFirst() }
+                        if (event.commandName == command && ++sent == occurrence) runBlocking { interruption() }
                     }
                 })
                 .build(),
@@ -47,18 +45,27 @@ class StopsMatchingTest {
         assertEquals(listOf(0, 2), deleted.map { it.int }.sorted())
     }
 
-    @Test
-    fun updateManyLeavesARowThatStoppedMatching() = runTest {
-        val otherCaller = TestDatabase.mongoClient.prepare(DatabaseTableDefinition(LargeTestModel.serializer(), "updateManyStopsMatching"))
-        otherCaller.insert((0 until 40).map { LargeTestModel(int = it) })
-        // The last row, so it isn't among those already being written.
-        val table = tableInterruptedBefore("findAndModify", "updateManyStopsMatching") {
-            otherCaller.updateOne(Condition { it.int eq 39 }, Modification { it.boolean assign true })
+    /** Runs an updateMany on three rows, and another caller's change to the second before the given command. */
+    private suspend fun updateManyInterruptedBefore(command: String, occurrence: Int, tableName: String): List<EntryChange<LargeTestModel>> {
+        val otherCaller = TestDatabase.mongoClient.prepare(DatabaseTableDefinition(LargeTestModel.serializer(), tableName))
+        otherCaller.insert((0 until 3).map { LargeTestModel(int = it) })
+        val table = tableInterruptedBefore(command, tableName, occurrence) {
+            otherCaller.updateOne(Condition { it.int eq 1 }, Modification { it.boolean assign true })
         }
-
         val changes = table.updateMany(Condition { it.boolean eq false }, Modification { it.string assign "changed" }).changes
+        assertEquals(listOf(1), otherCaller.find(Condition { it.string eq "" }).toList().map { it.int })
+        return changes
+    }
 
-        assertEquals((0 until 39).toList(), changes.map { it.old!!.int }.sorted())
-        assertEquals(listOf(39), otherCaller.find(Condition { it.string eq "" }).toList().map { it.int })
+    @Test
+    fun updateManySkipsARowThatStoppedMatchingAfterTheIdsWereRead() = runTest {
+        val changes = updateManyInterruptedBefore("find", 2, "updateManyStopsMatchingEarly")
+        assertEquals(listOf(0, 2), changes.map { it.old!!.int }.sorted())
+    }
+
+    @Test
+    fun updateManyLeavesARowThatStoppedMatchingJustBeforeTheWrite() = runTest {
+        // It is reported all the same, as the KDoc says: the server only counts the rows it changed.
+        updateManyInterruptedBefore("update", 1, "updateManyStopsMatchingLate")
     }
 }

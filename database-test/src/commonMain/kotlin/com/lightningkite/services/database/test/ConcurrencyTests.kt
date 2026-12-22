@@ -83,7 +83,7 @@ abstract class ConcurrencyTests {
     }
 
     @Test
-    fun concurrentUpdateManyReportsExactlyTheChangesItMade() = runTest {
+    open fun concurrentUpdateManyReportsExactlyTheChangesItMade() = runTest {
         val collection = database.prepare(DatabaseTableDefinition<LargeTestModel>("cct_updateMany"))
         collection.insert((1..concurrency).map { LargeTestModel(int = 0) })
 

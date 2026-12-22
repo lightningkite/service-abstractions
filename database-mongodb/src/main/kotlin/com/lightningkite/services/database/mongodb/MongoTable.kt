@@ -43,9 +43,6 @@ internal const val DRAINED_BATCH_SIZE = 1001
  */
 internal const val STREAMED_BATCH_SIZE = 251
 
-/** Rows [MongoTable.updateMany] changes at once.  Each takes a connection, and the pool has 4 when serverless, otherwise 100. */
-private val concurrentUpdates by lazy { if (MongoDatabase.isServerless) 3 else 16 }
-
 public class MongoTable<Model : Any>(
     override val name: String,
     override val serializer: KSerializer<Model>,
@@ -576,12 +573,19 @@ public class MongoTable<Model : Any>(
     }
 
     /**
-     * Reads the matching ids, then updates each row with its own command, because only that returns the values a row had
-     * when it was changed.  Use [updateManyIgnoringResult] when you don't need the changes: it is a single command.
+     * Reads every matching id, then for each 1000 reads the rows and changes them with one command.  Use
+     * [updateManyIgnoringResult] when you don't need the changes: it is a single command.
      *
-     * Each row found is changed at most once, and only if it still matches; a [Condition.GeoDistance] isn't checked again.
-     * Rows that start matching after the ids are read are left alone.  After a lost connection the update carries on, but
-     * the few rows whose replies were lost may be changed twice, or changed and not reported.
+     * - Each row is changed at most once, unless a connection is lost (see below).  Rows that start matching after the ids
+     *   are read are left alone.
+     * - A row someone else changes meanwhile so it no longer matches is left alone, except that the part of the condition
+     *   containing a [Condition.GeoDistance] isn't checked again.
+     * - Old values were read just before the write, so a change someone else makes in between is missing from them.  A row
+     *   that stops matching in between, or is deleted, is reported though it wasn't changed.  [updateOne] has neither problem.
+     * - A lost connection is retried.  If it was lost after the server got the command, up to 1000 rows that still match are
+     *   changed twice.  They are reported once.
+     * - If this throws (a timeout, a row that can't be decoded, retries running out) or is cancelled, earlier rows stay
+     *   changed and aren't reported.  A row that can't be decoded stops the update before its 1000 are changed.
      */
     override suspend fun updateMany(
         condition: Condition<Model>,
@@ -607,29 +611,28 @@ public class MongoTable<Model : Any>(
                     .toList()
                     .distinct()
             }
-            val changes = arrayOfNulls<EntryChange<Model>>(ids.size)
-            val finished = BooleanArray(ids.size)
-            // `access` runs this again after a lost connection, so it skips the finished rows.
-            access {
-                for (chunk in ids.indices.filterNot { finished[it] }.chunked(concurrentUpdates)) {
-                    // A supervisor, so one failure doesn't cancel other rows whose changes are already on their way.
-                    supervisorScope {
-                        val updates = chunk.map { index ->
-                            async {
-                                changes[index] = findOneAndUpdate(
-                                    Filters.and(Filters.eq("_id", ids[index]), stillMatches),
-                                    m.document,
-                                    m.findOneAndUpdateOptions()
-                                )?.let { bson.parse(serializer, it) }?.let { EntryChange(it, modification(it)) }
-                                finished[index] = true
-                            }
-                        }
-                        updates.joinAll()
-                        updates.awaitAll()
-                    }
+            val changes = ArrayList<EntryChange<Model>>(ids.size)
+            for (batch in ids.chunked(1000)) {
+                val found = access {
+                    find(Filters.and(Filters.`in`("_id", batch), stillMatches))
+                        .batchSize(DRAINED_BATCH_SIZE)
+                        .toList()
+                        .distinctBy { it["_id"] }
                 }
+                if (found.isEmpty()) continue
+                // Decode before writing, so a row that can't be decoded stops the update before its batch is changed.
+                val batchChanges = found.map { bson.parse(serializer, it) }.map { EntryChange(it, modification(it)) }
+                // Apart from the find, so a retry after a lost reply still reports the rows the first try changed.
+                access {
+                    updateMany(
+                        Filters.and(Filters.`in`("_id", found.map { it["_id"] }), stillMatches),
+                        m.document,
+                        m.options
+                    )
+                }
+                changes += batchChanges
             }
-            CollectionChanges(changes = changes.filterNotNull())
+            CollectionChanges(changes = changes)
         }
     }
 
