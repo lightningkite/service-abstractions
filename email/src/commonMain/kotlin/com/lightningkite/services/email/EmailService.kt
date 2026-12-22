@@ -456,7 +456,7 @@ private fun String.containsCrOrLf(): Boolean = this.contains('\r') || this.conta
  * Converts plain text to HTML.
  */
 public fun String.emailPlainTextToHtml(): String {
-    return "<pre>$this</pre>"
+    return "<pre>" + replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "</pre>"
 }
 
 /**

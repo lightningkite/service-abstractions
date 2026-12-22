@@ -1,6 +1,7 @@
 // by Claude
 package com.lightningkite.services.email
 
+import kotlin.test.assertEquals
 import kotlin.test.*
 
 class EmailApproximatePlainTextTest {
@@ -217,5 +218,15 @@ class EmailApproximatePlainTextTest {
         assertTrue(result.contains("Thank you for your order #12345"))
         assertTrue(result.contains("Total:"))
         assertTrue(result.contains("support@example.com"))
+    }
+
+    @Test
+    fun plainTextOnlyEmailShowsTheTextAsWritten() {
+        val email = Email(
+            subject = "Subject",
+            to = listOf(),
+            plainText = "1 < 2 & <a href=\"https://example.com\">3</a>",
+        )
+        assertEquals("<pre>1 &lt; 2 &amp; &lt;a href=\"https://example.com\"&gt;3&lt;/a&gt;</pre>", email.html)
     }
 }
