@@ -1,10 +1,12 @@
 package com.lightningkite.services.database
 
 import com.lightningkite.services.TestSettingContext
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 /** Another caller sets row a's order to 1 while the interceptor runs, so it no longer matches the caller's condition. */
 class InterceptorConditionTest {
@@ -24,6 +26,7 @@ class InterceptorConditionTest {
     }
 
     private val changing = raw.interceptChangePerInstance { _, modification -> take(); modification }
+    private val deleting = raw.interceptDelete { take() }
 
     private fun keepingA(action: suspend () -> Unit) = runTest {
         raw.insert(listOf(a, b))
@@ -92,5 +95,59 @@ class InterceptorConditionTest {
         taken = true
         assertEquals(EntryChange(b, b), changing.updateOne(isZero, modification { it.order assign 0 }))
         assertEquals(listOf(EntryChange(b, b)), changing.updateMany(isZero, modification { it.order assign 0 }).changes)
+    }
+
+    @Test
+    fun deleteOne() = keepingA {
+        assertNull(deleting.deleteOne(aIfZero))
+        assertEquals(b, raw.get(b._id))
+    }
+
+    @Test
+    fun deleteOneIgnoringOld() = keepingA {
+        assertEquals(false, deleting.deleteOneIgnoringOld(aIfZero))
+    }
+
+    @Test
+    fun deleteManyReportsOnlyDeletedRows() = keepingA {
+        assertEquals(listOf(b), deleting.deleteMany(isZero))
+        assertNull(raw.get(b._id))
+    }
+
+    @Test
+    fun deleteManyIgnoringOld() = keepingA {
+        assertEquals(1, deleting.deleteManyIgnoringOld(isZero))
+    }
+
+    @Test
+    fun deletePermission() = keepingA {
+        val table = deleting.withPermissions(
+            ModelPermissions(create = Condition.Always, read = Condition.Always, update = Condition.Always, delete = isZero)
+        )
+        assertEquals(false, table.deleteOneById(a._id))
+    }
+
+    @Test
+    fun deleteReturnsTheRowAsItWasRemoved() = runTest {
+        raw.insert(listOf(a))
+        assertEquals(a.copy(order = 1), deleting.deleteOne(condition { it._id eq a._id }))
+    }
+
+    @Test
+    fun aDeletedRowIsAlwaysIntercepted() = runTest {
+        val appearing = object : Table<ForwardingTestModel> by raw {
+            // The row is inserted just after the interceptor looked for one.
+            override suspend fun find(
+                condition: Condition<ForwardingTestModel>,
+                orderBy: List<SortPart<ForwardingTestModel>>,
+                skip: Int,
+                limit: Int,
+                maxQueryMs: Long,
+            ) = raw.find(condition, orderBy, skip, limit, maxQueryMs).onCompletion { if (raw.get(a._id) == null) raw.insertOne(a) }
+        }
+        val seen = mutableListOf<ForwardingTestModel>()
+        assertNull(appearing.interceptDelete { seen += it }.deleteOne(isZero))
+        assertEquals(emptyList(), seen)
+        assertEquals(a, raw.get(a._id))
     }
 }

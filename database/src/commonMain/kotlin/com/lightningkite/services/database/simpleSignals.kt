@@ -816,36 +816,34 @@ public inline fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.intercep
 
 
 /**
- * Runs before an item is deleted, passing the row that was actually removed.
+ * Runs before an item is deleted, passing the row about to be removed.
  *
  * **Warning**: These operations are not atomic, the intercept requires a separate [find] query.
+ * The condition is passed on to the delete, so a row that stopped matching it in between, even because of [onDelete] itself, is kept.
+ * [onDelete] already ran for that row.
  */
 public fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.interceptDelete(
     onDelete: suspend (Model) -> Unit,
 ): Table<Model> = object : Table<Model> by this@interceptDelete {
     override val wraps = this@interceptDelete
 
-    override suspend fun deleteOne(condition: Condition<Model>, orderBy: List<SortPart<Model>>): Model? =
-        wraps.findOne(condition, orderBy)
-            ?.also {
-                onDelete(it)
-                wraps.deleteOneById(it._id)
-            }
-            ?: wraps.deleteOne(condition, orderBy)
+    override suspend fun deleteOne(condition: Condition<Model>, orderBy: List<SortPart<Model>>): Model? {
+        val current = wraps.findOne(condition, orderBy) ?: return null
+        onDelete(current)
+        return wraps.deleteOne(condition and Condition.OnField(serializer._id(), Condition.Equal(current._id)))
+    }
 
     override suspend fun deleteMany(condition: Condition<Model>): List<Model> {
         val markedForDeath = wraps.find(condition).toList()
 
         for (doomed in markedForDeath) onDelete(doomed)
 
-        wraps.deleteManyIgnoringOld(
-            Condition.OnField(
+        return wraps.deleteMany(
+            condition and Condition.OnField(
                 serializer._id(),
                 Condition.Inside(markedForDeath.map { it._id })
             )
         )
-
-        return markedForDeath
     }
 
     override suspend fun deleteManyIgnoringOld(condition: Condition<Model>): Int = deleteMany(condition).size
