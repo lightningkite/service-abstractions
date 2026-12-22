@@ -304,4 +304,81 @@ abstract class CacheTest {
             cache.remove(key)
         }
     }
+
+    /** Runs [check] on a key whose entry, the value 7, has just expired. */
+    private fun withExpiredEntry(check: suspend CoroutineScope.(cache: Cache, key: String) -> Unit) {
+        val cache = cache ?: run {
+            println("Could not test because the cache is not supported on this system.")
+            return
+        }
+        runSuspendingTest {
+            val key = "expired-${Uuid.random()}"
+            cache.set(key, 7, waitScale)
+            delay(waitScale * 1.5)
+            check(cache, key)
+        }
+    }
+
+    @Test
+    fun getIgnoresExpiredEntry() = withExpiredEntry { cache, key ->
+        assertEquals(null, cache.get<Int>(key))
+    }
+
+    @Test
+    fun getAndRemoveIgnoresExpiredEntry() = withExpiredEntry { cache, key ->
+        assertEquals(null, cache.getAndRemove<Int>(key))
+    }
+
+    @Test
+    fun setReplacesExpiredEntry() = withExpiredEntry { cache, key ->
+        cache.set(key, 8)
+        assertEquals(8, cache.get<Int>(key))
+    }
+
+    @Test
+    fun setIfNotExistsReplacesExpiredEntry() = withExpiredEntry { cache, key ->
+        assertTrue(cache.setIfNotExists(key, 8, waitScale))
+        assertEquals(8, cache.get<Int>(key))
+        assertFalse(cache.setIfNotExists(key, 9, waitScale))
+        assertEquals(8, cache.get<Int>(key))
+    }
+
+    @Test
+    fun onlyOneCallerTakesOverAnExpiredEntry() = withExpiredEntry { cache, key ->
+        val taken = (1..20).map { async { cache.setIfNotExists(key, it) } }.awaitAll()
+        assertEquals(1, taken.count { it })
+        assertEquals(taken.indexOf(true) + 1, cache.get<Int>(key))
+    }
+
+    @Test
+    fun addRestartsExpiredCounter() = withExpiredEntry { cache, key ->
+        assertEquals(1, cache.add(key, 1))
+        assertEquals(1, cache.get<Int>(key))
+        delay(waitScale * 1.5)
+        assertEquals(1, cache.get<Int>(key), "the expired entry's TTL must not carry over")
+    }
+
+    @Test
+    fun modifySeesExpiredEntryAsMissing() = withExpiredEntry { cache, key ->
+        val seen = mutableListOf<Int?>()
+        assertTrue(cache.modify<Int>(key) { seen.add(it); 8 })
+        assertEquals(listOf<Int?>(null), seen)
+        assertEquals(8, cache.get<Int>(key))
+    }
+
+    @Test
+    fun compareAndSetSeesExpiredEntryAsMissing() = withExpiredEntry { cache, key ->
+        assertFalse(cache.compareAndSet(key, Int.serializer(), 7, null))
+        assertFalse(cache.compareAndSet(key, Int.serializer(), 7, 8))
+        assertEquals(null, cache.get<Int>(key))
+        assertTrue(cache.compareAndSet(key, Int.serializer(), null, 9))
+        assertEquals(9, cache.get<Int>(key))
+    }
+
+    @Test
+    fun removeAcceptsExpiredEntry() = withExpiredEntry { cache, key ->
+        cache.remove(key)
+        assertEquals(null, cache.get<Int>(key))
+        assertTrue(cache.setIfNotExists(key, 8))
+    }
 }

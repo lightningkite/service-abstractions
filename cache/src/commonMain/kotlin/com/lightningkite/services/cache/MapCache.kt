@@ -167,8 +167,8 @@ public class MapCache(
             // always operates on the most recent value.
             val clock = Clock.default()
             repeat(maxTries) {
-                val existing = entries[key]?.takeIf { it.expires == null || it.expires > clock.now() }
-                val current = existing?.value as? T
+                val existing = entries[key]
+                val current = existing?.takeIf { it.expires == null || it.expires > clock.now() }?.value as? T
                 val new = modification(current)
                 // Per the interface contract, a null `timeToLive` means "no expiration" — it must
                 // not fall back to the previous entry's expiry, matching Redis/Memcached/DynamoDB.
