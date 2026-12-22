@@ -24,6 +24,7 @@ import kotlinx.serialization.json.JsonNamingStrategy
 import kotlinx.serialization.modules.SerializersModule
 import org.bson.AbstractBsonReader
 import org.bson.BsonWriter
+import java.util.concurrent.ConcurrentHashMap
 
 @ExperimentalSerializationApi
 internal object BsonCodecUtils {
@@ -48,7 +49,7 @@ internal object BsonCodecUtils {
         }
     }
 
-    private val cachedElementNamesByDescriptor: MutableMap<String, Map<String, String>> = mutableMapOf()
+    private val cachedElementNamesByDescriptor: MutableMap<String, Map<String, String>> = ConcurrentHashMap()
 
     internal fun createBsonEncoder(
         writer: BsonWriter,
@@ -129,7 +130,7 @@ internal object BsonCodecUtils {
                     snakeCasedNames.entries.associate { it.value to it.key }
                 }
 
-                else -> emptyMap()
+                null -> return
             }
 
         cachedElementNamesByDescriptor[descriptor.serialName] = convertedNameMap
