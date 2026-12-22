@@ -337,4 +337,13 @@ class MemcachedCacheEdgeCaseTest {
         delay(2.seconds)
         assertNull(cache!!.get<Int>(key))
     }
+
+    /** Memcached's counters can't go below zero. */
+    @Test
+    fun subtractingFromAMissingCounterGivesZero() = runBlocking {
+        assumeTrue("Memcached not available", cache != null)
+        val key = "subtract-missing-${System.currentTimeMillis()}"
+        assertEquals(0, cache!!.add(key, -5))
+        assertEquals(0, cache!!.get<Int>(key))
+    }
 }

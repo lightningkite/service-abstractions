@@ -215,11 +215,11 @@ public class MemcachedCache(
         telemetryTrace("add", attributes = TelemetryAttributes { putAll(spanAttrs(key, timeToLive)); put(Cache.TelemetryKeys.value, value) }) {
             withContext(Dispatchers.IO) {
                 // Memcached's incr/decr commands only accept non-negative deltas.
-                // Negative deltas must use decr; initValue is used when the key doesn't exist.
+                // Negative deltas must use decr, which stops at zero; the last argument is the result for a missing key.
                 val result = if (value >= 0) {
                     client.incr(key, value, value)
                 } else {
-                    client.decr(key, -value, -value)
+                    client.decr(key, -value, 0)
                 }
                 client.touch(key, expirationTime(timeToLive))
                 result
