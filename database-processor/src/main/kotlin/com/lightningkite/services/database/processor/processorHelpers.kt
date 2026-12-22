@@ -29,9 +29,11 @@ fun KSDeclaration.safeLocalReference(): String =
 internal fun KSTypeReference.resolveOrFail(): KSType {
     val type = resolve()
     check(!type.isError) {
-        // An unresolved reference often has no location of its own.
-        val place = generateSequence<KSNode>(this) { it.parent }.firstNotNullOf { it.location as? FileLocation }
-        "KSP could not resolve $this at ${place.filePath}:${place.lineNumber}, which the generated fields depend on. " +
+        // An unresolved reference often has no location of its own, and nothing in a library has one.
+        val place = generateSequence<KSNode>(this) { it.parent }.firstNotNullOfOrNull { it.location as? FileLocation }
+            ?.let { "at ${it.filePath}:${it.lineNumber}" }
+            ?: "in a library"
+        "KSP could not resolve $this $place, which the generated fields depend on. " +
             "Either nothing in this module or its dependencies declares it, or KSP 2.3.13 lost a library because KSP " +
             "tasks ran at the same time (https://github.com/google/ksp/issues/3286): use KSP 2.3.14 or later, " +
             "or build with --no-parallel."

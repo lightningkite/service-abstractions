@@ -42,7 +42,7 @@ class UnresolvedTypeTest {
     }
 
     /** [output] is the task's folder in build/generated/ksp, which is how the processor tells the tasks apart. */
-    private fun runKsp(output: String = "main") {
+    private fun runKsp(output: String = "main", library: File? = null) {
         val generated = dir.resolve("build/generated/ksp/$output")
         val config = KSPJvmConfig.Builder().apply {
             moduleName = "test"
@@ -57,6 +57,7 @@ class UnresolvedTypeTest {
             languageVersion = "2.3"
             apiVersion = "2.3"
             jvmTarget = "17"
+            libraries = listOfNotNull(library)
             jdkHome = File(System.getProperty("java.home"))
         }.build()
         val logger = object : KSPLogger {
@@ -172,6 +173,27 @@ class UnresolvedTypeTest {
     }
 
     @Test
+    fun saysWhatFailedWhenItIsALibraryProperty() {
+        val library = dir.resolve("library")
+        val shape = LibraryShape::class.java.name.replace('.', '/') + ".class"
+        library.resolve(shape).apply { parentFile.mkdirs() }
+            .writeBytes(LibraryShape::class.java.classLoader.getResource(shape)!!.readBytes())
+        source("Queryable.kt", annotations)
+        source(
+            "Shape.kt",
+            """
+            package test
+            import com.lightningkite.services.data.Queryable
+            @Queryable
+            sealed interface Shape : com.lightningkite.services.database.processor.LibraryShape { companion object }
+            @Queryable data class Circle(override val color: Int) : Shape
+            """.trimIndent()
+        )
+        val message = assertFailsWith<IllegalStateException> { runKsp(library = library) }.message!!
+        assertTrue("KSP could not resolve" in message, message)
+    }
+
+    @Test
     fun multiplatformMetadataTaskFailsWhenQueryableDoesNotResolve() {
         source("Item.kt", item, sourceSet = "commonMain")
         assertFailsAt("Item.kt:3", output = "metadata/commonMain")
@@ -184,3 +206,10 @@ class UnresolvedTypeTest {
         assertTrue(generatedFields().isEmpty())
     }
 }
+
+/** Given to KSP as a library that lacks [LibraryColor]. */
+interface LibraryShape {
+    val color: LibraryColor
+}
+
+class LibraryColor
