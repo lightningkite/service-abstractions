@@ -207,9 +207,7 @@ public class MemcachedCache(
                 } else {
                     client.decr(key, -value, -value)
                 }
-                timeToLive?.let {
-                    client.touch(key, it.inWholeSeconds.toInt())
-                }
+                client.touch(key, timeToLive?.inWholeSeconds?.toInt() ?: 0)
                 result
             }
         }
