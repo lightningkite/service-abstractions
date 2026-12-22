@@ -1,4 +1,6 @@
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.jetbrains.dokka.gradle.DokkaExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
@@ -68,6 +70,14 @@ val verifyNoDirectOtel by tasks.registering {
             )
         }
     }
+}
+
+// KSP 2.3.13 tasks that overlap lose library classes: https://github.com/google/ksp/issues/3286.  Delete with KSP 2.3.14.
+abstract class KspLock : BuildService<BuildServiceParameters.None>
+
+val kspLock = gradle.sharedServices.registerIfAbsent("kspLock", KspLock::class) { maxParallelUsages = 1 }
+subprojects {
+    tasks.matching { it.name.startsWith("ksp") }.configureEach { usesService(kspLock) }
 }
 
 subprojects {
