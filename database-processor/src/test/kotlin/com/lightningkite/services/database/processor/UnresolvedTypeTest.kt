@@ -133,6 +133,37 @@ class UnresolvedTypeTest {
     }
 
     @Test
+    fun ignoresUnresolvedSerializableOnClassesThatAreNotVariants() {
+        source("Queryable.kt", annotations)
+        source("Item.kt", item)
+        source("Dto.kt", "package test\n@kotlinx.serialization.Serializable\n@kotlinx.serialization.SerialName(\"x\") data class Dto(val a: Int)")
+        runKsp()
+        assertTrue("Item.Companion.name" in generatedFields().single().readText())
+    }
+
+    private fun shape(circle: String) = """
+        package test
+        import com.lightningkite.services.data.Queryable
+        @Queryable
+        sealed interface Shape { val color: String; companion object }
+        $circle
+    """.trimIndent()
+
+    @Test
+    fun failsWhenSerializableOnAVariantDoesNotResolve() {
+        source("Queryable.kt", annotations)
+        source("Shape.kt", shape("@kotlinx.serialization.Serializable data class Circle(override val color: String) : Shape"))
+        assertFailsAt("Shape.kt:5")
+    }
+
+    @Test
+    fun failsWhenSerialNameOnAVariantDoesNotResolve() {
+        source("Queryable.kt", annotations)
+        source("Shape.kt", shape("@Queryable @kotlinx.serialization.SerialName(\"c\") data class Circle(override val color: String) : Shape"))
+        assertFailsAt("Shape.kt:5")
+    }
+
+    @Test
     fun multiplatformMetadataTaskFailsWhenQueryableDoesNotResolve() {
         source("Item.kt", item, sourceSet = "commonMain")
         assertFailsAt("Item.kt:3", output = "metadata/commonMain")

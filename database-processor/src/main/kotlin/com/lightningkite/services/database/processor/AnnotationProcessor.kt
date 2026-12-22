@@ -58,7 +58,7 @@ class TableGenerator(
 
     // Claude: @Queryable is @MetaSerializable, but KSP only sees annotations written in source, so check for it too.
     private fun KSClassDeclaration.isSerializable(): Boolean =
-        annotation("Queryable") != null || annotation("Serializable", "kotlinx.serialization") != null
+        annotation("Queryable") != null || annotationOrFail("Serializable", "kotlinx.serialization") != null
 
     override fun interestedIn(resolver: Resolver): Set<KSFile> {
         return resolver.getAllFiles()
@@ -73,13 +73,13 @@ class TableGenerator(
 
     /** An unresolved @Queryable looks like some unrelated annotation, so its model would be skipped without a word. */
     override fun requireResolved(files: Sequence<KSFile>) {
-        val meaningful = setOf("Queryable", "GenerateDataClassPaths", "Serializable", "SerialName", "UseContextualSerialization")
-        for (file in files) {
-            val classes = file.declarations.filterIsInstance<KSClassDeclaration>().flattenNestedDeclarations()
-            (file.annotations + classes.flatMap { it.annotations })
-                .filter { it.shortName.asString() in meaningful }
-                .forEach { it.annotationType.resolveOrFail() }
-        }
+        files.flatMap { it.declarations }
+            .filterIsInstance<KSClassDeclaration>()
+            .flattenNestedDeclarations()
+            .forEach {
+                it.annotationOrFail("Queryable")
+                it.annotationOrFail("GenerateDataClassPaths")
+            }
     }
 
     private fun Sequence<KSClassDeclaration>.flattenNestedDeclarations(): Sequence<KSClassDeclaration> = sequence {
@@ -317,7 +317,7 @@ class TableGenerator(
     }
 
     private fun KSClassDeclaration.serialName(): String =
-        annotation("SerialName", "kotlinx.serialization")?.arguments?.firstOrNull()?.value as? String
+        annotationOrFail("SerialName", "kotlinx.serialization")?.arguments?.firstOrNull()?.value as? String
             ?: qualifiedName!!.asString()
 
     /** The variants kotlinx.serialization lists for this sealed type: serializable subclasses, with nested sealed types flattened. */

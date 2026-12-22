@@ -131,6 +131,14 @@ fun KSAnnotated.annotation(name: String, packageName: String = "com.lightningkit
     }
 }
 
+/** Like [annotation], but fails when an annotation with this short name does not resolve, instead of ignoring it. */
+internal fun KSAnnotated.annotationOrFail(name: String, packageName: String = "com.lightningkite.services.data"): KSAnnotation? {
+    return this.annotations.find {
+        it.shortName.getShortName() == name &&
+                it.annotationType.resolveOrFail().declaration.qualifiedName?.asString() == "$packageName.$name"
+    }
+}
+
 internal fun KSDeclaration.findClassDeclaration(): KSDeclaration? {
     return when (this) {
         is KSClassDeclaration -> this
