@@ -137,7 +137,9 @@ public class JavaSmtpEmailService(
             fromLabel: String? = null,
             insecure: Boolean = false,
         ): EmailService.Settings =
-            EmailService.Settings("smtp://$username:$password@$host:$port?fromEmail=$fromEmail&fromLabel=$fromLabel" + if (insecure) "&insecure=true" else "")
+            EmailService.Settings("smtp://$username:$password@$host:$port?fromEmail=$fromEmail" +
+                    (if (fromLabel != null) "&fromLabel=$fromLabel" else "") +
+                    (if (insecure) "&insecure=true" else ""))
 
         init {
             EmailService.Settings.register("smtp") { name, url, context ->

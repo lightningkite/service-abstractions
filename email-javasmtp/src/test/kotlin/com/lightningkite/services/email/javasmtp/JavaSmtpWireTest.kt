@@ -180,4 +180,11 @@ class JavaSmtpWireTest {
         }
         assertEquals(listOf("a@example.com", "b@example.com"), server.received.flatMap { it.recipients })
     }
+
+    @Test
+    fun settingsWithoutALabelUseTheProjectName() {
+        val context = TestSettingContext()
+        val service = EmailService.Settings.smtp("user", "password", "localhost", "587", "a@example.com")("email", context) as JavaSmtpEmailService
+        assertEquals(context.projectName, service.from.label)
+    }
 }
