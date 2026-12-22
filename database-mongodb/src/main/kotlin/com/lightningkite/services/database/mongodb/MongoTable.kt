@@ -562,6 +562,20 @@ public class MongoTable<Model : Any>(
     }
 
     /**
+     * The parts of this simplified condition to check again when writing rows already found by it.  Conditions on `_id`
+     * can't change, and might be a long list to send again.  A geo condition would make Mongo search outward from the
+     * center for every write.
+     */
+    private fun Condition<Model>.partsToRecheck(): Condition<Model> {
+        val parts = if (this is Condition.And) conditions else listOf(this)
+        return Condition.And(parts.filterNot { part ->
+            var hasGeo = false
+            part.walk { if (it is Condition.GeoDistance) hasGeo = true }
+            hasGeo || (part is Condition.OnField<*, *> && part.key.name == "_id")
+        }).simplify()
+    }
+
+    /**
      * Reads the matching ids, then updates each row with its own command, because only that returns the values a row had
      * when it was changed.  Use [updateManyIgnoringResult] when you don't need the changes: it is a single command.
      *
@@ -582,15 +596,7 @@ public class MongoTable<Model : Any>(
             bson = bson,
             overlappingArrayFilters = supportsOverlappingArrayFilters
         )
-        // What to check again when writing a row.  Conditions on `_id` can't change, and might be a long list to send with
-        // every row.  A geo condition would make Mongo search outward from the center for every row.
-        val parts = if (cs is Condition.And) cs.conditions else listOf(cs)
-        val partsToRecheck = parts.filterNot { part ->
-            var hasGeo = false
-            part.walk { if (it is Condition.GeoDistance) hasGeo = true }
-            hasGeo || (part is Condition.OnField<*, *> && part.key.name == "_id")
-        }
-        val stillMatches = Condition.And(partsToRecheck).simplify().bson(serializer, bson = bson).andCheck(m.check)
+        val stillMatches = cs.partsToRecheck().bson(serializer, bson = bson).andCheck(m.check)
         return telemetryTrace("updateMany") {
             // Read every id before writing: a write that moves a row ahead in the scanned index makes the cursor find it again.
             val ids = access {
@@ -690,6 +696,9 @@ public class MongoTable<Model : Any>(
      * need to know which docs *this* call deleted (e.g. queue-style "claim N work items") must do
      * the claim themselves via per-id [deleteOne] / `findOneAndDelete`.
      *
+     * A row that stops matching after it's found is neither deleted nor returned, except that a [Condition.GeoDistance]
+     * isn't checked again.
+     *
      * The non-atomic chunked bulk delete is preserved because the per-id atomic alternative is
      * orders of magnitude slower (N round-trips vs N/1000) and the imperfect atomicity is
      * acceptable for the typical cleanup/wipe use case. If you don't need the returned list,
@@ -698,6 +707,7 @@ public class MongoTable<Model : Any>(
     override suspend fun deleteMany(condition: Condition<Model>): List<Model> {
         val cs = condition.simplify()
         if (cs is Condition.Never) return listOf()
+        val stillMatches = cs.partsToRecheck().bson(serializer, bson = bson)
         val remove = ArrayList<Model>()
         telemetryTrace("deleteMany") {
             access {
@@ -709,11 +719,15 @@ public class MongoTable<Model : Any>(
                 )
                     .batchSize(DRAINED_BATCH_SIZE)
                     .collectChunked(1000) { list ->
-                        deleteMany(Filters.`in`("_id", list.map { it["_id"] }))
-                        list.asSequence().map { bson.parse(serializer, it) }
-                            .forEach {
-                                remove.add(it)
-                            }
+                        val ids = list.map { it["_id"] }
+                        val deletedCount = deleteMany(Filters.and(Filters.`in`("_id", ids), stillMatches)).deletedCount
+                        val kept = if (deletedCount == ids.size.toLong()) emptySet()
+                        else find(Filters.`in`("_id", ids))
+                            .projection(Projections.include("_id"))
+                            .batchSize(DRAINED_BATCH_SIZE)
+                            .map { it["_id"] }
+                            .toSet()
+                        for (document in list) if (document["_id"] !in kept) remove.add(bson.parse(serializer, document))
                     }
             }
         }
