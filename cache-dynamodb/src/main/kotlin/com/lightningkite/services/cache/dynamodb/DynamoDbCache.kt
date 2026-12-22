@@ -176,7 +176,7 @@ public class DynamoDbCache(
      * misconfiguration during startup.
      */
     override suspend fun connect() {
-        ready.await()
+        awaitReady()
     }
 
     /**
@@ -196,7 +196,7 @@ public class DynamoDbCache(
         // network path as real traffic but never mutates data (the inherited default health check
         // writes a key, which we deliberately avoid here).
         val probe = try {
-            ready.await()
+            awaitReady()
             client.describeTable { it.tableName(tableName) }.await()
             HealthStatus(HealthStatus.Level.OK)
         } catch (e: Exception) {
@@ -255,7 +255,19 @@ public class DynamoDbCache(
         }
     }
 
-    private val ready = ready()
+    @Volatile
+    private var ready = ready()
+
+    /** A failed attempt (e.g. throttling during startup) is replaced, so the next operation tries again. */
+    private suspend fun awaitReady() {
+        val attempt = ready
+        try {
+            attempt.await()
+        } catch (e: Exception) {
+            if (attempt.isCompleted && ready === attempt) ready = ready()
+            throw e
+        }
+    }
 
     /** `expires` for an entry written at [now]: whole seconds, as DynamoDB's TTL requires, rounded up. */
     private fun expires(now: Instant, timeToLive: Duration): AttributeValue {
@@ -281,7 +293,7 @@ public class DynamoDbCache(
         // `cache.hit` is resolved during the operation and promoted to the RED metric via `dimensions`;
         // `enrich` makes it readable both on the span and as the metric dimension at completion.
         telemetryTrace("get", attributes = spanAttrs(key), dimensions = setOf(Cache.TelemetryKeys.hit)) { span ->
-            ready.await()
+            awaitReady()
             val r = client.getItem {
                 it.tableName(tableName)
                 it.consistentRead(true)
@@ -294,7 +306,7 @@ public class DynamoDbCache(
 
     override suspend fun <T> set(key: String, value: T, serializer: KSerializer<T>, timeToLive: Duration?): Unit =
         telemetryTrace("set", attributes = spanAttrs(key, timeToLive)) {
-            ready.await()
+            awaitReady()
             val now = Clock.default().now()
             client.putItem {
                 it.tableName(tableName)
@@ -308,7 +320,7 @@ public class DynamoDbCache(
         serializer: KSerializer<T>,
         timeToLive: Duration?,
     ): Boolean = telemetryTrace("setIfNotExists", attributes = spanAttrs(key, timeToLive), dimensions = setOf(Cache.TelemetryKeys.added)) { span ->
-        ready.await()
+        awaitReady()
         val now = Clock.default().now()
         try {
             client.putItem {
@@ -349,7 +361,7 @@ public class DynamoDbCache(
     ): Boolean {
         if (expected == new) return true
         return telemetryTrace("compareAndSet", attributes = spanAttrs(key, timeToLive), dimensions = setOf(Cache.TelemetryKeys.casSuccess)) { span ->
-            ready.await()
+            awaitReady()
             val now = Clock.default().now()
             // "Live and matches" = physically present, not expired, and its value equals `expected`.
             val liveMatchCondition = "attribute_exists(#k) AND (attribute_not_exists(#exp) OR #exp = :null OR #exp > :now) AND #v = :expected"
@@ -414,7 +426,7 @@ public class DynamoDbCache(
 
     override suspend fun add(key: String, value: Long, timeToLive: Duration?): Long =
         telemetryTrace("add", attributes = spanAttrs(key, timeToLive, cacheValue = value)) {
-            ready.await()
+            awaitReady()
             // Both attempts are atomic conditional updates so a concurrent writer can never be
             // overwritten (the previous blind-set fallback could lose a concurrent increment).
             // Each failure means another writer changed the row's live/expired state, so we loop
@@ -478,7 +490,7 @@ public class DynamoDbCache(
 
     override suspend fun remove(key: String): Unit =
         telemetryTrace("remove", attributes = spanAttrs(key)) {
-            ready.await()
+            awaitReady()
             client.deleteItem {
                 it.tableName(tableName)
                 it.key(mapOf("key" to AttributeValue.fromS(key)))
@@ -487,7 +499,7 @@ public class DynamoDbCache(
 
     override suspend fun <T> getAndRemove(key: String, serializer: KSerializer<T>): T? =
         telemetryTrace("getAndDelete", attributes = spanAttrs(key), dimensions = setOf(Cache.TelemetryKeys.hit)) { span ->
-            ready.await()
+            awaitReady()
             val response = client.deleteItem {
                 it.tableName(tableName)
                 it.key(mapOf("key" to AttributeValue.fromS(key)))

@@ -8,6 +8,8 @@ import com.lightningkite.services.cache.test.CacheTest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import software.amazon.awssdk.services.dynamodb.model.DescribeTimeToLiveRequest
+import software.amazon.awssdk.services.dynamodb.model.DynamoDbException
 import kotlin.test.*
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -31,5 +33,16 @@ class DynamoDbCacheFakeTest : CacheTest() {
         delay(1750.milliseconds)
         assertEquals(1, cache.get<Int>("long"))
         assertFalse(cache.setIfNotExists("long", 2))
+    }
+
+    @Test
+    fun recoversWhenTheFirstRequestFails() = runSuspendingTest {
+        fake.onRequest = {
+            if (it is DescribeTimeToLiveRequest) throw DynamoDbException.builder().message("Rate exceeded").build()
+        }
+        assertFailsWith<DynamoDbException> { cache.get<Int>("key") }
+        fake.onRequest = {}
+        cache.set("key", 1)
+        assertEquals(1, cache.get<Int>("key"))
     }
 }
