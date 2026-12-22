@@ -46,8 +46,11 @@ package com.lightningkite.services.cache.dynamodb
  * ## Important Gotchas
  *
  * - **Table creation latency**: First access may be slow (~10-30 seconds for table creation)
- * - **TTL delay**: DynamoDB TTL is best-effort, may take minutes to hours to expire items
- * - **get() checks expiration**: Manually filters expired items (don't rely solely on TTL deletion)
+ * - **TTL delay**: DynamoDB typically deletes expired items within a few days
+ * - **Expired entries count as missing**: Every operation checks `expires` itself rather than relying on TTL
+ *   deletion, against the calling machine's clock. If another machine's clock is ahead, it can replace an entry
+ *   early by that difference, so give locks a TTL well above the time the work takes.
+ * - **Whole-second expiry**: An entry can outlive its TTL by up to a second, but never expires early.
  * - **Costs**: Pay-per-request billing charges per operation (economical for low traffic)
  * - **Strong consistency**: All reads use consistent reads (higher cost than eventually consistent)
  * - **Async operations**: Uses AWS SDK async client (coroutines via .await())
@@ -76,8 +79,9 @@ import software.amazon.awssdk.auth.credentials.*
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.dynamodb.DynamoDbAsyncClient
 import software.amazon.awssdk.services.dynamodb.model.*
-import kotlin.time.Clock.System.now
+import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Instant
 
 public class DynamoDbCache(
     override val name: String,
@@ -112,6 +116,10 @@ public class DynamoDbCache(
         // writer flipped the row's live/expired state, so reaching this bound is effectively
         // impossible; it exists only to guarantee termination.
         private const val ADD_MAX_TRIES: Int = 5
+
+        // Absent, or present with a numeric `expires` that has passed.
+        private const val MISSING_OR_EXPIRED: String =
+            "attribute_not_exists(#k) OR (attribute_exists(#exp) AND attribute_type(#exp, :nType) AND #exp <= :now)"
 
         public fun Cache.Settings.Companion.dynamoDbLocal(): Cache.Settings = Cache.Settings("dynamodb-local")
         public fun Cache.Settings.Companion.dynamoDb(
@@ -247,7 +255,27 @@ public class DynamoDbCache(
         }
     }
 
-    private var ready = ready()
+    private val ready = ready()
+
+    /** `expires` for an entry written at [now]: whole seconds, as DynamoDB's TTL requires, rounded up. */
+    private fun expires(now: Instant, timeToLive: Duration): AttributeValue {
+        val expires = now + timeToLive
+        return AttributeValue.fromN((if (expires.nanosecondsOfSecond == 0) expires.epochSeconds else expires.epochSeconds + 1).toString())
+    }
+
+    private fun <T> item(key: String, value: T, serializer: KSerializer<T>, now: Instant, timeToLive: Duration?): Map<String, AttributeValue> =
+        buildMap {
+            put("key", AttributeValue.fromS(key))
+            put("value", serializer.toDynamo(value, context))
+            if (timeToLive != null) put("expires", expires(now, timeToLive))
+        }
+
+    /** The value of an [item] read from the table, or null if it has expired but hasn't been deleted yet. */
+    private suspend fun <T> valueUnlessExpired(item: Map<String, AttributeValue>, serializer: KSerializer<T>): T? {
+        val expires = item["expires"]?.n()?.toLong()
+        if (expires != null && expires <= Clock.default().now().epochSeconds) return null
+        return serializer.fromDynamo(item.getValue("value"), context)
+    }
 
     override suspend fun <T> get(key: String, serializer: KSerializer<T>): T? =
         // `cache.hit` is resolved during the operation and promoted to the RED metric via `dimensions`;
@@ -259,13 +287,7 @@ public class DynamoDbCache(
                 it.consistentRead(true)
                 it.key(mapOf("key" to AttributeValue.fromS(key)))
             }.await()
-            val result = if (r.hasItem()) {
-                val item = r.item()
-                item["expires"]?.n()?.toLongOrNull()?.let {
-                    if (System.currentTimeMillis().div(1000L) > it) return@let null
-                    else serializer.fromDynamo(item["value"]!!, context)
-                } ?: serializer.fromDynamo(item["value"]!!, context)
-            } else null
+            val result = if (r.hasItem()) valueUnlessExpired(r.item(), serializer) else null
             span.enrich(TelemetryAttributes { put(Cache.TelemetryKeys.hit, result != null) })
             result
         }
@@ -273,16 +295,10 @@ public class DynamoDbCache(
     override suspend fun <T> set(key: String, value: T, serializer: KSerializer<T>, timeToLive: Duration?): Unit =
         telemetryTrace("set", attributes = spanAttrs(key, timeToLive)) {
             ready.await()
+            val now = Clock.default().now()
             client.putItem {
                 it.tableName(tableName)
-                it.item(
-                    mapOf(
-                        "key" to AttributeValue.fromS(key),
-                        "value" to serializer.toDynamo(value, context),
-                    ) + (timeToLive?.let {
-                        mapOf("expires" to AttributeValue.fromN(now().plus(it).epochSeconds.toString()))
-                    } ?: mapOf())
-                )
+                it.item(item(key, value, serializer, now, timeToLive))
             }.await()
         }
 
@@ -293,19 +309,19 @@ public class DynamoDbCache(
         timeToLive: Duration?,
     ): Boolean = telemetryTrace("setIfNotExists", attributes = spanAttrs(key, timeToLive), dimensions = setOf(Cache.TelemetryKeys.added)) { span ->
         ready.await()
+        val now = Clock.default().now()
         try {
             client.putItem {
                 it.tableName(tableName)
-                it.expressionAttributeNames(mapOf("#k" to "key"))
-                it.conditionExpression("attribute_not_exists(#k)")
-                it.item(
+                it.conditionExpression(MISSING_OR_EXPIRED)
+                it.expressionAttributeNames(mapOf("#k" to "key", "#exp" to "expires"))
+                it.expressionAttributeValues(
                     mapOf(
-                        "key" to AttributeValue.fromS(key),
-                        "value" to serializer.toDynamo(value, context),
-                    ) + (timeToLive?.let {
-                        mapOf("expires" to AttributeValue.fromN(now().plus(it).epochSeconds.toString()))
-                    } ?: mapOf())
+                        ":nType" to AttributeValue.fromS("N"),
+                        ":now" to AttributeValue.fromN(now.epochSeconds.toString()),
+                    )
                 )
+                it.item(item(key, value, serializer, now, timeToLive))
             }.await()
             span.enrich(TelemetryAttributes { put(Cache.TelemetryKeys.added, true) })
             true
@@ -334,8 +350,7 @@ public class DynamoDbCache(
         if (expected == new) return true
         return telemetryTrace("compareAndSet", attributes = spanAttrs(key, timeToLive), dimensions = setOf(Cache.TelemetryKeys.casSuccess)) { span ->
             ready.await()
-            // "Not live" = physically absent, or present with a numeric `expires` that has passed.
-            val notLiveCondition = "attribute_not_exists(#k) OR (attribute_exists(#exp) AND attribute_type(#exp, :nType) AND #exp <= :now)"
+            val now = Clock.default().now()
             // "Live and matches" = physically present, not expired, and its value equals `expected`.
             val liveMatchCondition = "attribute_exists(#k) AND (attribute_not_exists(#exp) OR #exp = :null OR #exp > :now) AND #v = :expected"
             val result = try {
@@ -343,23 +358,16 @@ public class DynamoDbCache(
                     expected == null -> {
                         client.putItem {
                             it.tableName(tableName)
-                            it.conditionExpression(notLiveCondition)
+                            it.conditionExpression(MISSING_OR_EXPIRED)
                             it.expressionAttributeNames(mapOf("#k" to "key", "#exp" to "expires"))
                             it.expressionAttributeValues(
                                 mapOf(
                                     ":nType" to AttributeValue.fromS("N"),
-                                    ":now" to AttributeValue.fromN(now().epochSeconds.toString()),
+                                    ":now" to AttributeValue.fromN(now.epochSeconds.toString()),
                                 )
                             )
-                            it.item(
-                                mapOf(
-                                    "key" to AttributeValue.fromS(key),
-                                    // `expected == new` was ruled out above, so `expected == null` implies `new != null`.
-                                    "value" to serializer.toDynamo(new!!, context),
-                                ) + (timeToLive?.let {
-                                    mapOf("expires" to AttributeValue.fromN(now().plus(it).epochSeconds.toString()))
-                                } ?: mapOf())
-                            )
+                            // `expected == new` was ruled out above, so `expected == null` implies `new != null`.
+                            it.item(item(key, new!!, serializer, now, timeToLive))
                         }.await()
                         true
                     }
@@ -372,7 +380,7 @@ public class DynamoDbCache(
                             it.expressionAttributeValues(
                                 mapOf(
                                     ":null" to AttributeValue.fromNul(true),
-                                    ":now" to AttributeValue.fromN(now().epochSeconds.toString()),
+                                    ":now" to AttributeValue.fromN(now.epochSeconds.toString()),
                                     ":expected" to serializer.toDynamo(expected, context),
                                 )
                             )
@@ -387,18 +395,11 @@ public class DynamoDbCache(
                             it.expressionAttributeValues(
                                 mapOf(
                                     ":null" to AttributeValue.fromNul(true),
-                                    ":now" to AttributeValue.fromN(now().epochSeconds.toString()),
+                                    ":now" to AttributeValue.fromN(now.epochSeconds.toString()),
                                     ":expected" to serializer.toDynamo(expected, context),
                                 )
                             )
-                            it.item(
-                                mapOf(
-                                    "key" to AttributeValue.fromS(key),
-                                    "value" to serializer.toDynamo(new, context),
-                                ) + (timeToLive?.let {
-                                    mapOf("expires" to AttributeValue.fromN(now().plus(it).epochSeconds.toString()))
-                                } ?: mapOf())
-                            )
+                            it.item(item(key, new, serializer, now, timeToLive))
                         }.await()
                         true
                     }
@@ -419,6 +420,7 @@ public class DynamoDbCache(
             // Each failure means another writer changed the row's live/expired state, so we loop
             // and re-evaluate; exhaustion is effectively impossible (bounded purely as a safety net).
             repeat(ADD_MAX_TRIES) {
+                val now = Clock.default().now()
                 // Attempt A (live increment): increment if the row is absent, has a null TTL, or
                 // has not yet expired.
                 try {
@@ -431,10 +433,10 @@ public class DynamoDbCache(
                         it.expressionAttributeValues(
                             mapOf(
                                 ":null" to AttributeValue.fromNul(true),
-                                ":now" to AttributeValue.fromN(now().epochSeconds.toString()),
+                                ":now" to AttributeValue.fromN(now.epochSeconds.toString()),
                                 ":z" to AttributeValue.fromN("0"),
                                 ":v" to AttributeValue.fromN(value.toString()),
-                                ":exp" to (timeToLive?.let { AttributeValue.fromN(now().plus(it).epochSeconds.toString()) }
+                                ":exp" to (timeToLive?.let { expires(now, it) }
                                     ?: AttributeValue.fromNul(true))
                             )
                         )
@@ -457,10 +459,10 @@ public class DynamoDbCache(
                         it.expressionAttributeNames(mapOf("#v" to "value", "#exp" to "expires"))
                         it.expressionAttributeValues(
                             mapOf(
-                                ":now" to AttributeValue.fromN(now().epochSeconds.toString()),
+                                ":now" to AttributeValue.fromN(now.epochSeconds.toString()),
                                 ":nType" to AttributeValue.fromS("N"),
                                 ":v" to AttributeValue.fromN(value.toString()),
-                                ":exp" to (timeToLive?.let { AttributeValue.fromN(now().plus(it).epochSeconds.toString()) }
+                                ":exp" to (timeToLive?.let { expires(now, it) }
                                     ?: AttributeValue.fromNul(true))
                             )
                         )
@@ -491,13 +493,7 @@ public class DynamoDbCache(
                 it.key(mapOf("key" to AttributeValue.fromS(key)))
                 it.returnValues(ReturnValue.ALL_OLD)
             }.await()
-            val result = if (response.hasAttributes()) {
-                val item = response.attributes()
-                item["expires"]?.n()?.toLongOrNull()?.let {
-                    if (System.currentTimeMillis().div(1000L) > it) return@let null
-                    else serializer.fromDynamo(item["value"]!!, context)
-                } ?: serializer.fromDynamo(item["value"]!!, context)
-            } else null
+            val result = if (response.hasAttributes()) valueUnlessExpired(response.attributes(), serializer) else null
             span.enrich(TelemetryAttributes { put(Cache.TelemetryKeys.hit, result != null) })
             result
         }
