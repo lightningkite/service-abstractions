@@ -9,6 +9,8 @@ plugins {
 dependencies {
     implementation(libs.ksp)
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.ksp.analysis)
+    testImplementation(libs.ksp.common)
     testImplementation(libs.coroutines.testing)
 }
 

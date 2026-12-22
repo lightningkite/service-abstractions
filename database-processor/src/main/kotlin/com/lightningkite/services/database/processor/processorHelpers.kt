@@ -25,8 +25,22 @@ val KSDeclaration.importSafeName: String
 fun KSDeclaration.safeLocalReference(): String =
     qualifiedName!!.asString().split('.').dropWhile { it.firstOrNull()?.isLowerCase() == true }.joinToString(".")
 
+/** For types the generated code depends on: working around one that does not resolve would silently leave things out. */
+internal fun KSTypeReference.resolveOrFail(): KSType {
+    val type = resolve()
+    check(!type.isError) {
+        // An unresolved reference often has no location of its own.
+        val place = generateSequence<KSNode>(this) { it.parent }.firstNotNullOf { it.location as? FileLocation }
+        "KSP could not resolve $this at ${place.filePath}:${place.lineNumber}, which the generated fields depend on. " +
+            "Either nothing in this module or its dependencies declares it, or KSP 2.3.13 lost a library because KSP " +
+            "tasks ran at the same time (https://github.com/google/ksp/issues/3286): use KSP 2.3.14 or later, " +
+            "or build with --no-parallel."
+    }
+    return type
+}
+
 fun KSTypeReference.toKotlin(annotations: Sequence<KSAnnotation>? = null): String =
-    this.resolve().toKotlin(annotations ?: sequenceOf())
+    this.resolveOrFail().toKotlin(annotations ?: sequenceOf())
 
 fun KSType.toKotlin(annotations: Sequence<KSAnnotation> = this.annotations): String {
     (this.declaration as? KSTypeParameter)?.let { return it.name.asString() + if (isMarkedNullable) "?" else "" }

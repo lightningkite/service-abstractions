@@ -59,6 +59,7 @@
 - **email-inbound-imap**: Webhook POST retried 3× with 1s/2s/4s backoff.
 
 ### Bug Fixes
+- **database-processor**: The build fails when KSP cannot resolve `@Queryable`, a serialization annotation or a field type that the generated fields depend on, or when generating a class's fields throws. These used to leave fields out silently. KSP 2.3.13 loses library classes when KSP tasks overlap (google/ksp#3286), so parallel builds sometimes published modules without their generated fields: use KSP 2.3.14 or later.
 - **database-shared**: Type checks on generic sealed variants (`asType`, `Condition.IfIsType`, `Modification.IfIsType`) always failed in Kotlin, printing `WARN! SealedTypeDiscriminator could not find a serializer`, because the variant's serializer was looked up without type arguments. Database queries were unaffected.
 - **database-shared**: `KSerializerKey` ignored the type arguments of generic sealed types, so `Condition.serializer` and `Modification.serializer` for `Result<Int>` could reuse the cached serializer for `Result<String>`.
 - **database-sql**: Collections nested inside a list or set element, struct-valued map entries, nullable struct elements, and sealed or self-referential elements were lost or failed to read back; they now round-trip.

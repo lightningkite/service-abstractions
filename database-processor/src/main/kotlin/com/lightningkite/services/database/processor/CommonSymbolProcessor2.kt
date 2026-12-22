@@ -19,6 +19,9 @@ abstract class CommonSymbolProcessor2(
     abstract fun process2(resolver: Resolver, files: Set<KSFile>)
     abstract fun interestedIn(resolver: Resolver): Set<KSFile>
 
+    /** Throws if something that decides what to generate did not resolve.  Not called for tasks that generate nothing. */
+    protected open fun requireResolved(files: Sequence<KSFile>) {}
+
     private lateinit var fileCreator: (dependencies: Dependencies, packageName: String, fileName: String, extensionName: String) -> Writer
 
     private var invoked = false
@@ -86,6 +89,7 @@ abstract class CommonSymbolProcessor2(
                 )
                 return listOf()
             }
+            requireResolved(if (common) commonFiles else resolver.getAllFiles())
 
             if (common) {
                 // DO NOT route the real generated output through myCodeGenerator.createNewFile -

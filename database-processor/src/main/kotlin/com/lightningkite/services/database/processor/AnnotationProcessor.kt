@@ -52,7 +52,7 @@ class TableGenerator(
     val codeGenerator: CodeGenerator,
     val logger: KSPLogger,
     singleTarget: Boolean,
-) : CommonSymbolProcessor2(codeGenerator, "lightningdb", 26, singleTarget) {
+) : CommonSymbolProcessor2(codeGenerator, "lightningdb", 27, singleTarget) {
     fun KSClassDeclaration.needsDcp(): Boolean =
         annotation("Queryable") != null || annotation("GenerateDataClassPaths") != null
 
@@ -69,6 +69,17 @@ class TableGenerator(
                     .any { it.needsDcp() }
             }
             .toSet()
+    }
+
+    /** An unresolved @Queryable looks like some unrelated annotation, so its model would be skipped without a word. */
+    override fun requireResolved(files: Sequence<KSFile>) {
+        val meaningful = setOf("Queryable", "GenerateDataClassPaths", "Serializable", "SerialName", "UseContextualSerialization")
+        for (file in files) {
+            val classes = file.declarations.filterIsInstance<KSClassDeclaration>().flattenNestedDeclarations()
+            (file.annotations + classes.flatMap { it.annotations })
+                .filter { it.shortName.asString() in meaningful }
+                .forEach { it.annotationType.resolveOrFail() }
+        }
     }
 
     private fun Sequence<KSClassDeclaration>.flattenNestedDeclarations(): Sequence<KSClassDeclaration> = sequence {
@@ -192,44 +203,39 @@ class TableGenerator(
     }
 
     private fun TabAppendable.writeSealedFields(declaration: KSClassDeclaration) {
-        // Outside the try below, which would otherwise turn the failure into a comment in the generated file.
         validateVariantShortNames(declaration)
-        try {
-            val classReference: String = declaration.safeLocalReference()
-            val simpleName: String = classReference.replace('.', '_')
+        val classReference: String = declaration.safeLocalReference()
+        val simpleName: String = classReference.replace('.', '_')
 
-            if (declaration.typeParameters.isNotEmpty()) {
-                writeGenericSealedVariants(declaration)
-            } else {
-                appendPathDeprecation("Lens<$classReference>()", "com.lightningkite.services.database.optics.Lens")
-                appendLine("public val $classReference.Companion.path: IdentityLens<$classReference> get() = IdentityLens($classReference.serializer())")
-                for (property in sharedProperties(declaration)) {
-                    val name = property.simpleName.asString()
-                    val type = property.type.toKotlin()
-                    // Claude: a function because a property can't take T. The cast is safe: set always returns the variant it was given.
-                    appendLine("public fun <T : $classReference> $classReference.Companion.$name(): Lens<T, $type> = SealedSharedFieldLens<$classReference, $type>($classReference.serializer(), \"$name\") as Lens<T, $type>")
-                    // Claude: a Lens overload too, so a path of fields stays statically a Lens.
-                    for ((optic, jvmName) in listOf("Optic" to "path", "Lens" to "lens")) {
-                        appendLine("@get:JvmName(\"$jvmName${simpleName}_$name\") public val <ROOT, T : $classReference> $optic<ROOT, T>.$name: $optic<ROOT, $type> get() = this + $classReference.$name<T>()")
+        if (declaration.typeParameters.isNotEmpty()) {
+            writeGenericSealedVariants(declaration)
+        } else {
+            appendPathDeprecation("Lens<$classReference>()", "com.lightningkite.services.database.optics.Lens")
+            appendLine("public val $classReference.Companion.path: IdentityLens<$classReference> get() = IdentityLens($classReference.serializer())")
+            for (property in sharedProperties(declaration)) {
+                val name = property.simpleName.asString()
+                val type = property.type.toKotlin()
+                // Claude: a function because a property can't take T. The cast is safe: set always returns the variant it was given.
+                appendLine("public fun <T : $classReference> $classReference.Companion.$name(): Lens<T, $type> = SealedSharedFieldLens<$classReference, $type>($classReference.serializer(), \"$name\") as Lens<T, $type>")
+                // Claude: a Lens overload too, so a path of fields stays statically a Lens.
+                for ((optic, jvmName) in listOf("Optic" to "path", "Lens" to "lens")) {
+                    appendLine("@get:JvmName(\"$jvmName${simpleName}_$name\") public val <ROOT, T : $classReference> $optic<ROOT, T>.$name: $optic<ROOT, $type> get() = this + $classReference.$name<T>()")
+                }
+            }
+            // Claude: leaves only. kotlinx flattens nested sealed types, so a path through one can't be read back.
+            declaration.sealedOptions()
+                .distinct()
+                .filter { it.needsDcp() }
+                .forEach { variant ->
+                    val variantReference = variant.safeLocalReference()
+                    val propName = "as${variant.simpleName.asString()}"
+                    if (variant.typeParameters.isNotEmpty()) {
+                        appendLine("// Skipped $classReference.$propName: generic sealed variants are not supported")
+                    } else {
+                        appendLine("public val $classReference.Companion.$propName: Optic<$classReference, $variantReference> get() = IdentityLens($classReference.serializer()).asType($variantReference.serializer())")
+                        appendLine("@get:JvmName(\"path${simpleName}_$propName\") public val <ROOT> Optic<ROOT, $classReference>.$propName: Optic<ROOT, $variantReference> get() = this.asType($variantReference.serializer())")
                     }
                 }
-                // Claude: leaves only. kotlinx flattens nested sealed types, so a path through one can't be read back.
-                declaration.sealedOptions()
-                    .distinct()
-                    .filter { it.needsDcp() }
-                    .forEach { variant ->
-                        val variantReference = variant.safeLocalReference()
-                        val propName = "as${variant.simpleName.asString()}"
-                        if (variant.typeParameters.isNotEmpty()) {
-                            appendLine("// Skipped $classReference.$propName: generic sealed variants are not supported")
-                        } else {
-                            appendLine("public val $classReference.Companion.$propName: Optic<$classReference, $variantReference> get() = IdentityLens($classReference.serializer()).asType($variantReference.serializer())")
-                            appendLine("@get:JvmName(\"path${simpleName}_$propName\") public val <ROOT> Optic<ROOT, $classReference>.$propName: Optic<ROOT, $variantReference> get() = this.asType($variantReference.serializer())")
-                        }
-                    }
-            }
-        } catch (e: Exception) {
-            appendLine("/*" + e.stackTraceToString() + "*/")
         }
     }
 
@@ -302,7 +308,7 @@ class TableGenerator(
         return declaration.getAllProperties()
             .filter { it.isAbstract() }
             .filter { property ->
-                val type = property.type.resolve()
+                val type = property.type.resolveOrFail()
                 variantFields.all { fields ->
                     fields.any { it.name == property.simpleName.asString() && it.kotlinType.resolve() == type }
                 }
@@ -365,7 +371,7 @@ class TableGenerator(
         }
     }
 
-    private fun TabAppendable.writeClassFields(declaration: KSClassDeclaration) = try {
+    private fun TabAppendable.writeClassFields(declaration: KSClassDeclaration) {
         val classReference: String = declaration.safeLocalReference()
         val fields = declaration.fields()
         val typeReference: String =
@@ -475,8 +481,6 @@ class TableGenerator(
                 }
             }
         }
-    } catch (e: Exception) {
-        appendLine("/*" + e.stackTraceToString() + "*/")
     }
 
     private fun TabAppendable.appendPathDeprecation(replacement: String, import: String) {
