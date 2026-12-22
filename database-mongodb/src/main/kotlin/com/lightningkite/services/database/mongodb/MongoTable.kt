@@ -43,8 +43,8 @@ internal const val DRAINED_BATCH_SIZE = 1001
  */
 internal const val STREAMED_BATCH_SIZE = 251
 
-/** Rows [MongoTable.updateMany] changes at once.  Well under the connection pool's 100, to leave room for other callers. */
-internal const val CONCURRENT_UPDATES = 16
+/** Rows [MongoTable.updateMany] changes at once.  Each takes a connection, and the pool has 4 when serverless, otherwise 100. */
+private val concurrentUpdates by lazy { if (MongoDatabase.isServerless) 3 else 16 }
 
 public class MongoTable<Model : Any>(
     override val name: String,
@@ -565,9 +565,9 @@ public class MongoTable<Model : Any>(
      * Reads the matching ids, then updates each row with its own command, because only that returns the values a row had
      * when it was changed.  Use [updateManyIgnoringResult] when you don't need the changes: it is a single command.
      *
-     * Each row found is changed at most once, and only if it still matches.  Rows that start matching after the ids are
-     * read are left alone.  After a lost connection, a row whose reply never arrived may be
-     * changed twice, or changed and not reported.
+     * Each row found is changed at most once, and only if it still matches; a [Condition.GeoDistance] isn't checked again.
+     * Rows that start matching after the ids are read are left alone.  After a lost connection the update carries on, but
+     * the few rows whose replies were lost may be changed twice, or changed and not reported.
      */
     override suspend fun updateMany(
         condition: Condition<Model>,
@@ -582,10 +582,15 @@ public class MongoTable<Model : Any>(
             bson = bson,
             overlappingArrayFilters = supportsOverlappingArrayFilters
         )
-        // An `_id` never changes, so these parts needn't be checked again, and a long list of ids isn't sent once per row.
+        // What to check again when writing a row.  Conditions on `_id` can't change, and might be a long list to send with
+        // every row.  A geo condition would make Mongo search outward from the center for every row.
         val parts = if (cs is Condition.And) cs.conditions else listOf(cs)
-        val changeableParts = Condition.And(parts.filterNot { it is Condition.OnField<*, *> && it.key.name == "_id" }).simplify()
-        val stillMatches = changeableParts.bson(serializer, bson = bson).andCheck(m.check)
+        val partsToRecheck = parts.filterNot { part ->
+            var hasGeo = false
+            part.walk { if (it is Condition.GeoDistance) hasGeo = true }
+            hasGeo || (part is Condition.OnField<*, *> && part.key.name == "_id")
+        }
+        val stillMatches = Condition.And(partsToRecheck).simplify().bson(serializer, bson = bson).andCheck(m.check)
         return telemetryTrace("updateMany") {
             // Read every id before writing: a write that moves a row ahead in the scanned index makes the cursor find it again.
             val ids = access {
@@ -593,24 +598,32 @@ public class MongoTable<Model : Any>(
                     .projection(Projections.include("_id"))
                     .batchSize(DRAINED_BATCH_SIZE)
                     .map { it["_id"] }
-                    .toSet()
+                    .toList()
+                    .distinct()
             }
-            val changes = ids.chunked(CONCURRENT_UPDATES).flatMap { chunk ->
-                coroutineScope {
-                    chunk.map { id ->
-                        async {
-                            access {
-                                findOneAndUpdate(
-                                    Filters.and(Filters.eq("_id", id), stillMatches),
+            val changes = arrayOfNulls<EntryChange<Model>>(ids.size)
+            val finished = BooleanArray(ids.size)
+            // `access` runs this again after a lost connection, so it skips the finished rows.
+            access {
+                for (chunk in ids.indices.filterNot { finished[it] }.chunked(concurrentUpdates)) {
+                    // A supervisor, so one failure doesn't cancel other rows whose changes are already on their way.
+                    supervisorScope {
+                        val updates = chunk.map { index ->
+                            async {
+                                changes[index] = findOneAndUpdate(
+                                    Filters.and(Filters.eq("_id", ids[index]), stillMatches),
                                     m.document,
                                     m.findOneAndUpdateOptions()
-                                )
-                            }?.let { bson.parse(serializer, it) }?.let { EntryChange(it, modification(it)) }
+                                )?.let { bson.parse(serializer, it) }?.let { EntryChange(it, modification(it)) }
+                                finished[index] = true
+                            }
                         }
-                    }.awaitAll().filterNotNull()
+                        updates.joinAll()
+                        updates.awaitAll()
+                    }
                 }
             }
-            CollectionChanges(changes = changes)
+            CollectionChanges(changes = changes.filterNotNull())
         }
     }
 

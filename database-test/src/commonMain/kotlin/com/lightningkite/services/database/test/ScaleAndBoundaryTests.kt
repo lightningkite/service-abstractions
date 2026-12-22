@@ -105,17 +105,17 @@ abstract class ScaleAndBoundaryTests {
     private val stillMatchingAfterIncrement = Condition<LargeTestModel> { (it.int gte 0) and (it.int lt 5 * BULK) }
     private val movePastEveryOtherRow = Modification<LargeTestModel> { it.int += BULK }
 
-    private suspend fun Table<LargeTestModel>.assertMovedOnce(changes: List<EntryChange<LargeTestModel>>) {
-        assertEquals((0 until BULK).toList(), changes.map { it.old!!.int }.sorted())
+    private suspend fun Table<LargeTestModel>.assertMovedOnce(rows: Int, changes: List<EntryChange<LargeTestModel>>) {
+        assertEquals((0 until rows).toList(), changes.map { it.old!!.int }.sorted())
         for (change in changes) assertEquals(change.old!!.int + BULK, change.new!!.int)
-        assertEquals((BULK until 2 * BULK).toList(), all().map { it.int }.sorted())
+        assertEquals((BULK until BULK + rows).toList(), all().map { it.int }.sorted())
     }
 
     @Test
     fun updateMany_changesRowsItMovesInAnIndexOnce() = runTest {
         val collection = table("sbt_bulkMove")
         collection.insert((0 until BULK).map { LargeTestModel(int = it) })
-        collection.assertMovedOnce(collection.updateMany(stillMatchingAfterIncrement, movePastEveryOtherRow).changes)
+        collection.assertMovedOnce(BULK, collection.updateMany(stillMatchingAfterIncrement, movePastEveryOtherRow).changes)
     }
 
     @Test
@@ -129,18 +129,39 @@ abstract class ScaleAndBoundaryTests {
     @Test
     fun interceptChangePerInstance_changesRowsItMovesInAnIndexOnce() = runTest {
         val collection = table("sbt_interceptMove")
-        collection.insert((0 until BULK).map { LargeTestModel(int = it) })
+        collection.insert((0 until STREAMED).map { LargeTestModel(int = it) })
         val intercepted = collection.interceptChangePerInstance { _, modification -> modification }
-        collection.assertMovedOnce(intercepted.updateMany(stillMatchingAfterIncrement, movePastEveryOtherRow).changes)
+        collection.assertMovedOnce(STREAMED, intercepted.updateMany(stillMatchingAfterIncrement, movePastEveryOtherRow).changes)
     }
 
     @Test
     fun interceptChangePerInstance_ignoringResultChangesRowsItMovesInAnIndexOnce() = runTest {
         val collection = table("sbt_interceptMoveIgnoringResult")
-        collection.insert((0 until BULK).map { LargeTestModel(int = it) })
+        collection.insert((0 until STREAMED).map { LargeTestModel(int = it) })
         val intercepted = collection.interceptChangePerInstance { _, modification -> modification }
-        assertEquals(BULK, intercepted.updateManyIgnoringResult(stillMatchingAfterIncrement, movePastEveryOtherRow))
-        assertEquals((BULK until 2 * BULK).toList(), collection.all().map { it.int }.sorted())
+        assertEquals(STREAMED, intercepted.updateManyIgnoringResult(stillMatchingAfterIncrement, movePastEveryOtherRow))
+        assertEquals((BULK until BULK + STREAMED).toList(), collection.all().map { it.int }.sorted())
+    }
+
+    @Test
+    fun interceptChangePerInstance_leavesRowsThatStopMatchingAlone() = runTest {
+        val collection = table("sbt_interceptStopMatching")
+        val rows = (0 until 3).map { LargeTestModel(int = it) }
+        collection.insert(rows)
+        val seen = ArrayList<LargeTestModel>()
+        val intercepted = collection.interceptChangePerInstance { row, modification ->
+            // While the first row is being changed, another caller deletes one of the others and changes the other.
+            if (seen.isEmpty()) {
+                val (deleted, changed) = rows - row
+                collection.deleteOne(Condition { it._id eq deleted._id })
+                collection.updateOne(Condition { it._id eq changed._id }, Modification { it.boolean assign true })
+            }
+            seen += row
+            modification
+        }
+        val changes = intercepted.updateMany(Condition { it.boolean eq false }, Modification { it.string assign "changed" }).changes
+        assertEquals(listOf(seen.first()), changes.map { it.old })
+        assertEquals(setOf("changed", ""), collection.all().map { it.string }.toSet())
     }
 
     // endregion
@@ -322,5 +343,8 @@ abstract class ScaleAndBoundaryTests {
     private companion object {
         /** Above the 1000-row chunk size at least one driver uses internally. */
         const val BULK = 2500
+
+        /** More rows than any driver fetches at once for a streamed find, but few enough to update one at a time. */
+        const val STREAMED = 800
     }
 }

@@ -791,8 +791,8 @@ public inline fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.intercep
             // Read fully before writing: a write that moves a row ahead in the scanned index makes the find return it again.
             for (current in wraps.find(condition).toList().distinctBy { it._id }) {
                 val altMod = interceptor(current, modification)
-                val id = current._id
-                all.add(wraps.updateOne((IdentityLens(serializer) + field).eq(id), altMod))
+                val change = wraps.updateOne(condition and (IdentityLens(serializer) + field).eq(current._id), altMod)
+                if (change.old != null) all.add(change)
             }
             return CollectionChanges(all)
         }
@@ -806,8 +806,7 @@ public inline fun <Model : HasId<ID>, ID : Comparable<ID>> Table<Model>.intercep
             val field = serializer._id()
             for (current in wraps.find(condition).toList().distinctBy { it._id }) {
                 val altMod = interceptor(current, modification)
-                val id = current._id
-                if (wraps.updateOneIgnoringResult((IdentityLens(serializer) + field).eq(id), altMod)) count++
+                if (wraps.updateOneIgnoringResult(condition and (IdentityLens(serializer) + field).eq(current._id), altMod)) count++
             }
             return count
         }
