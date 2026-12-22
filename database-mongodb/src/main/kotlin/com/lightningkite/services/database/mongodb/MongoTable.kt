@@ -30,6 +30,19 @@ import org.bson.conversions.Bson
 import java.util.concurrent.TimeUnit
 import kotlin.reflect.KClass
 
+// Rows to fetch per round trip.  Unset, the driver asks for as many as its coroutine wrapper buffers, which is 64.
+// Each is one more than a round number because Mongo keeps a cursor open, costing one more round trip, when a batch holds
+// exactly the rows left.
+
+/** For reads this module collects itself. */
+internal const val DRAINED_BATCH_SIZE = 1001
+
+/**
+ * For flows given to callers.  Smaller because Mongo drops a cursor left idle for 10 minutes, and it is idle while the
+ * caller works through a batch.
+ */
+internal const val STREAMED_BATCH_SIZE = 251
+
 public class MongoTable<Model : Any>(
     override val name: String,
     override val serializer: KSerializer<Model>,
@@ -564,7 +577,7 @@ public class MongoTable<Model : Any>(
             access {
                 find(
                     cs.bson(serializer, bson = bson).andCheck(m.check)
-                ).collectChunked(1000) { list ->
+                ).batchSize(DRAINED_BATCH_SIZE).collectChunked(1000) { list ->
                     val parsed = list.asSequence().map { bson.parse(serializer, it) }.toList()
                     val chunkChanges = parsed.map { EntryChange(it, modification(it)) }
                     updateMany(
@@ -659,6 +672,7 @@ public class MongoTable<Model : Any>(
                         bson = bson,
                     )
                 )
+                    .batchSize(DRAINED_BATCH_SIZE)
                     .collectChunked(1000) { list ->
                         deleteMany(Filters.`in`("_id", list.map { it["_id"] }))
                         list.asSequence().map { bson.parse(serializer, it) }
@@ -760,6 +774,7 @@ public class MongoTable<Model : Any>(
                         }
                         .skip(skip)
                         .limit(limit)
+                        .batchSize(STREAMED_BATCH_SIZE)
                         .maxTime(maxQueryMs, TimeUnit.MILLISECONDS)
                         .let { if (projection != null) it.projection(projection) else it }
                 } else {
@@ -785,6 +800,7 @@ public class MongoTable<Model : Any>(
                                 it.collation(Collation.builder().locale("en").build())
                             } else it
                         }
+                        .batchSize(STREAMED_BATCH_SIZE)
                         .maxTime(maxQueryMs, TimeUnit.MILLISECONDS)
                 }
             }
@@ -822,6 +838,7 @@ public class MongoTable<Model : Any>(
                     // Fall back to find() which supports geo operators, then count the results.
                     withDocumentClass<BsonDocument>()
                         .find(cs.bson(serializer, bson = bson))
+                        .batchSize(DRAINED_BATCH_SIZE)
                         .toList().size
                 } else {
                     countDocuments(cs.bson(serializer, bson = bson)).toInt()
@@ -851,6 +868,7 @@ public class MongoTable<Model : Any>(
                         )
                     )
                 )
+                    .batchSize(DRAINED_BATCH_SIZE)
                     .toList()
                     .associate {
                         bson.parse(
@@ -917,6 +935,7 @@ public class MongoTable<Model : Any>(
                         )
                     )
                 )
+                    .batchSize(DRAINED_BATCH_SIZE)
                     .toList()
                     .associate {
                         bson.parse(
@@ -1024,6 +1043,7 @@ public class MongoTable<Model : Any>(
                     )
                 } + listOf(Aggregates.skip(skip), Aggregates.limit(limit))
                 aggregate<BsonDocument>(pipeline)
+                    .batchSize(STREAMED_BATCH_SIZE)
                     .maxTime(maxQueryMs, TimeUnit.MILLISECONDS)
                     .map {
                         ScoredResult(
