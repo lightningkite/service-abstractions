@@ -83,17 +83,17 @@ public data class Mask<T>(
     }
 
     public class Builder<T>(
-        serializer: KSerializer<T>,
         public val pairs: ArrayList<Pair<Condition<T>, Modification<T>>> = ArrayList(),
     ) {
-        private val it = IdentityLens(serializer)
         public fun <V> Optic<T, V>.mask(value: V, unless: Condition<T> = Condition.Never) {
             pairs.add(unless to mapModification(Modification.Assign(value)))
         }
 
+        @Deprecated("Use `field.mask(value, unless = condition)`, or `always(field assign value)`.", ReplaceWith("this assign value"))
         public infix fun <V> Optic<T, V>.maskedTo(value: V): Modification<T> =
             mapModification(Modification.Assign(value))
 
+        @Deprecated("Use `field.mask(value, unless = condition)`.")
         public infix fun Modification<T>.unless(condition: Condition<T>) {
             pairs.add(condition to this)
         }
@@ -110,7 +110,7 @@ public data class Mask<T>(
 }
 
 public inline fun <reified T> mask(builder: Mask.Builder<T>.(Lens<T, T>) -> Unit): Mask<T> {
-    return Mask.Builder<T>(serializer<T>()).apply { builder(Lens()) }.build()
+    return Mask.Builder<T>().apply { builder(Lens()) }.build()
 }
 
 public operator fun <T> Condition<T>.invoke(map: Partial<T>): Boolean? {

@@ -42,7 +42,7 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `blacklist mode - default allows all modifications`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
+        val restrictions = updateRestrictions<TestUser> {
             // No restrictions defined
         }
 
@@ -57,9 +57,9 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `blacklist mode - cannotBeModified blocks field completely`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
-            user._id.cannotBeModified()
-            user.email.cannotBeModified()
+        val restrictions = updateRestrictions<TestUser> {
+            TestUser._id.cannotBeModified()
+            TestUser.email.cannotBeModified()
         }
 
         val idMod = TestUser._id assign Uuid.random()
@@ -73,9 +73,9 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `blacklist mode - requires restricts field with condition`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
+        val restrictions = updateRestrictions<TestUser> {
             // Only admins can modify role
-            user.role requires (user.role eq Role.Admin)
+            TestUser.role requires (TestUser.role eq Role.Admin)
         }
 
         val roleMod = TestUser.role assign Role.Moderator
@@ -86,9 +86,9 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `blacklist mode - requires with multiple conditions`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
-            user.role requires (user.role eq Role.Admin)
-            user.credits requires (user.role eq Role.Admin)
+        val restrictions = updateRestrictions<TestUser> {
+            TestUser.role requires (TestUser.role eq Role.Admin)
+            TestUser.credits requires (TestUser.role eq Role.Admin)
         }
 
         val roleMod = TestUser.role assign Role.Moderator
@@ -105,11 +105,11 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `blacklist mode - mustBe restricts target values`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
+        val restrictions = updateRestrictions<TestUser> {
             // Age must be positive
-            user.age.mustBe { it gte 0 }
+            TestUser.age.mustBe { it gte 0 }
             // Score must be between 0 and 100
-            user.score.mustBe { (it gte 0.0) and (it lte 100.0) }
+            TestUser.score.mustBe { (it gte 0.0) and (it lte 100.0) }
         }
 
         val ageMod = TestUser.age assign 30
@@ -122,11 +122,11 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `blacklist mode - requires with valueMust combines both restrictions`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
+        val restrictions = updateRestrictions<TestUser> {
             // Only admins can change credits, and they must be positive
-            user.credits.requires(
-                requires = user.role eq Role.Admin,
-                valueMust = { it gt 0 }
+            TestUser.credits.requires(
+                requires = TestUser.role eq Role.Admin,
+                valueMust = Condition.GreaterThan(0)
             )
         }
 
@@ -138,14 +138,14 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `blacklist mode - multiple fields with different restrictions`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
-            user._id.cannotBeModified()
-            user.role requires (user.role eq Role.Admin)
-            user.credits.requires(
-                requires = user.role eq Role.Admin,
+        val restrictions = updateRestrictions<TestUser> {
+            TestUser._id.cannotBeModified()
+            TestUser.role requires (TestUser.role eq Role.Admin)
+            TestUser.credits.requires(
+                requires = TestUser.role eq Role.Admin,
                 valueMust = { it gte 0 }
             )
-            user.isActive.mustBe { it eq true }
+            TestUser.isActive.mustBe { it eq true }
         }
 
         assertEquals(Condition.Never, restrictions(TestUser._id assign Uuid.random()))
@@ -162,8 +162,8 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `blacklist mode - canBeModified is no-op`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
-            user.email.canBeModified() // This should have no effect in blacklist mode
+        val restrictions = updateRestrictions<TestUser> {
+            TestUser.email.canBeModified() // This should have no effect in blacklist mode
         }
 
         val emailMod = TestUser.email assign "new@example.com"
@@ -172,9 +172,9 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `blacklist mode - complex condition requirements`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
+        val restrictions = updateRestrictions<TestUser> {
             // Email can only be changed by active admins
-            user.email requires ((user.role eq Role.Admin) and (user.isActive eq true))
+            TestUser.email requires ((TestUser.role eq Role.Admin) and (TestUser.isActive eq true))
         }
 
         val emailMod = TestUser.email assign "new@example.com"
@@ -187,7 +187,7 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `whitelist mode - default blocks all modifications`() {
-        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) { user ->
+        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) {
             // No fields explicitly allowed
         }
 
@@ -202,9 +202,9 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `whitelist mode - canBeModified allows field`() {
-        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) { user ->
-            user.email.canBeModified()
-            user.username.canBeModified()
+        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) {
+            TestUser.email.canBeModified()
+            TestUser.username.canBeModified()
         }
 
         val emailMod = TestUser.email assign "new@example.com"
@@ -218,9 +218,9 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `whitelist mode - requires allows field with condition`() {
-        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) { user ->
+        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) {
             // Email can be modified if user is active
-            user.email requires (user.isActive eq true)
+            TestUser.email requires (TestUser.isActive eq true)
         }
 
         val emailMod = TestUser.email assign "new@example.com"
@@ -232,9 +232,9 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `whitelist mode - mustBe allows field with value constraint`() {
-        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) { user ->
+        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) {
             // Age can be modified but must be reasonable
-            user.age.mustBe { (it gte 0) and (it lt 150) }
+            TestUser.age.mustBe { (it gte 0) and (it lt 150) }
         }
 
         val ageMod = TestUser.age assign 30
@@ -246,10 +246,10 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `whitelist mode - requires with valueMust combines both`() {
-        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) { user ->
+        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) {
             // Credits can be modified by moderators or admins, but only to positive values
-            user.credits.requires(
-                requires = (user.role eq Role.Moderator) or (user.role eq Role.Admin),
+            TestUser.credits.requires(
+                requires = (TestUser.role eq Role.Moderator) or (TestUser.role eq Role.Admin),
                 valueMust = { it gte 0 }
             )
         }
@@ -264,11 +264,11 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `whitelist mode - multiple allowed fields with mixed restrictions`() {
-        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) { user ->
-            user.email.canBeModified()
-            user.username.canBeModified()
-            user.credits requires (user.role eq Role.Admin)
-            user.isActive.mustBe { it eq true }
+        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) {
+            TestUser.email.canBeModified()
+            TestUser.username.canBeModified()
+            TestUser.credits requires (TestUser.role eq Role.Admin)
+            TestUser.isActive.mustBe { it eq true }
         }
 
         assertEquals(Condition.Always, restrictions(TestUser.email assign "new@example.com"))
@@ -286,9 +286,9 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `whitelist mode - cannotBeModified on an unlisted field still blocks it`() {
-        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) { user ->
-            user.email.canBeModified()
-            user.role.cannotBeModified()
+        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) {
+            TestUser.email.canBeModified()
+            TestUser.role.cannotBeModified()
         }
 
         assertEquals(Condition.Always, restrictions(TestUser.email assign "new@example.com"))
@@ -299,14 +299,14 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `include merges restrictions from another instance`() {
-        val baseRestrictions = updateRestrictions<TestUser> { user ->
-            user._id.cannotBeModified()
-            user.email.cannotBeModified()
+        val baseRestrictions = updateRestrictions<TestUser> {
+            TestUser._id.cannotBeModified()
+            TestUser.email.cannotBeModified()
         }
 
-        val extendedRestrictions = updateRestrictions<TestUser> { user ->
+        val extendedRestrictions = updateRestrictions<TestUser> {
             include(baseRestrictions)
-            user.role requires (user.role eq Role.Admin)
+            TestUser.role requires (TestUser.role eq Role.Admin)
         }
 
         assertEquals(Condition.Never, extendedRestrictions(TestUser._id assign Uuid.random()))
@@ -323,14 +323,14 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `include works with whitelist mode`() {
-        val baseRestrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) { user ->
-            user.email.canBeModified()
-            user.username.canBeModified()
+        val baseRestrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) {
+            TestUser.email.canBeModified()
+            TestUser.username.canBeModified()
         }
 
-        val extendedRestrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) { user ->
+        val extendedRestrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) {
             include(baseRestrictions)
-            user.age.canBeModified()
+            TestUser.age.canBeModified()
         }
 
         assertEquals(
@@ -344,18 +344,18 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `multiple includes accumulate restrictions`() {
-        val restrictions1 = updateRestrictions<TestUser> { user ->
-            user._id.cannotBeModified()
+        val restrictions1 = updateRestrictions<TestUser> {
+            TestUser._id.cannotBeModified()
         }
 
-        val restrictions2 = updateRestrictions<TestUser> { user ->
-            user.email.cannotBeModified()
+        val restrictions2 = updateRestrictions<TestUser> {
+            TestUser.email.cannotBeModified()
         }
 
-        val combined = updateRestrictions<TestUser> { user ->
+        val combined = updateRestrictions<TestUser> {
             include(restrictions1)
             include(restrictions2)
-            user.role requires (user.role eq Role.Admin)
+            TestUser.role requires (TestUser.role eq Role.Admin)
         }
 
         assertEquals(Condition.Never, combined(TestUser._id assign Uuid.random()))
@@ -370,9 +370,9 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `blacklist mode - chain modification with multiple restricted fields`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
-            user.role requires (user.role eq Role.Admin)
-            user.credits requires (user.role eq Role.Admin)
+        val restrictions = updateRestrictions<TestUser> {
+            TestUser.role requires (TestUser.role eq Role.Admin)
+            TestUser.credits requires (TestUser.role eq Role.Admin)
         }
 
         val chainMod = modificationOf(
@@ -387,8 +387,8 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `blacklist mode - chain modification with mixed restricted and unrestricted fields`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
-            user.role requires (user.role eq Role.Admin)
+        val restrictions = updateRestrictions<TestUser> {
+            TestUser.role requires (TestUser.role eq Role.Admin)
         }
 
         val chainMod = modificationOf(
@@ -404,9 +404,9 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `whitelist mode - chain modification with allowed fields`() {
-        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) { user ->
-            user.email.canBeModified()
-            user.username.canBeModified()
+        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) {
+            TestUser.email.canBeModified()
+            TestUser.username.canBeModified()
         }
 
         val chainMod = modificationOf(
@@ -420,8 +420,8 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `whitelist mode - chain modification with blocked field fails`() {
-        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) { user ->
-            user.email.canBeModified()
+        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) {
+            TestUser.email.canBeModified()
         }
 
         val chainMod = modificationOf(
@@ -459,9 +459,9 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `multiple requires conditions are combined with AND`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
-            user.role requires (user.isActive eq true)
-            user.role requires (user.credits gt 100)
+        val restrictions = updateRestrictions<TestUser> {
+            TestUser.role requires (TestUser.isActive eq true)
+            TestUser.role requires (TestUser.credits gt 100)
         }
 
         val roleMod = TestUser.role assign Role.Moderator
@@ -474,8 +474,8 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `restrictions work with assign modification`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
-            user.email requires (user.role eq Role.Admin)
+        val restrictions = updateRestrictions<TestUser> {
+            TestUser.email requires (TestUser.role eq Role.Admin)
         }
 
         val assignMod = Modification.Assign(TestUser(email = "new@example.com"))
@@ -491,15 +491,15 @@ class UpdateRestrictionsTest {
         val userId = Uuid.random()
 
         // Users can update their own profile fields, but not sensitive ones
-        val restrictions = updateRestrictions<TestUser> { user ->
+        val restrictions = updateRestrictions<TestUser> {
             // Can't change ID, role, or credits
-            user._id.cannotBeModified()
-            user.role.cannotBeModified()
-            user.credits.cannotBeModified()
+            TestUser._id.cannotBeModified()
+            TestUser.role.cannotBeModified()
+            TestUser.credits.cannotBeModified()
 
             // Can update email/username only for their own account
-            user.email requires (user._id eq userId)
-            user.username requires (user._id eq userId)
+            TestUser.email requires (TestUser._id eq userId)
+            TestUser.username requires (TestUser._id eq userId)
         }
 
         assertEquals(Condition.Never, restrictions(TestUser._id assign Uuid.random()))
@@ -517,14 +517,14 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `scenario - admin can modify most fields`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
+        val restrictions = updateRestrictions<TestUser> {
             // Even admins can't change IDs
-            user._id.cannotBeModified()
+            TestUser._id.cannotBeModified()
 
             // Most other fields require admin
-            user.role requires (user.role eq Role.Admin)
-            user.credits requires (user.role eq Role.Admin)
-            user.isActive requires (user.role eq Role.Admin)
+            TestUser.role requires (TestUser.role eq Role.Admin)
+            TestUser.credits requires (TestUser.role eq Role.Admin)
+            TestUser.isActive requires (TestUser.role eq Role.Admin)
         }
 
         assertEquals(Condition.Never, restrictions(TestUser._id assign Uuid.random()))
@@ -545,9 +545,9 @@ class UpdateRestrictionsTest {
     @Test
     fun `scenario - public API with strict whitelist`() {
         // External API can only update specific safe fields
-        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) { user ->
-            user.username.canBeModified()
-            user.age.mustBe { (it gte 0) and (it lt 150) }
+        val restrictions = updateRestrictions<TestUser>(mode = UpdateRestrictions.Mode.Whitelist) {
+            TestUser.username.canBeModified()
+            TestUser.age.mustBe { (it gte 0) and (it lt 150) }
         }
 
         assertEquals(Condition.Always, restrictions(TestUser.username assign "newuser"))
@@ -559,11 +559,11 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `scenario - credit system with balance constraints`() {
-        val restrictions = updateRestrictions<TestUser> { user ->
+        val restrictions = updateRestrictions<TestUser> {
             // Credits can only be modified by admins
             // And must always be non-negative
-            user.credits.requires(
-                requires = user.role eq Role.Admin,
+            TestUser.credits.requires(
+                requires = TestUser.role eq Role.Admin,
                 valueMust = { it gte 0 }
             )
         }
@@ -580,8 +580,8 @@ class UpdateRestrictionsTest {
     @Test
     fun `whitelist - a rule on a child does not allow writing the parent`() {
         val restrictions = whitelistRestrictions<LargeTestModel> {
-            it.embedded.value1.canBeModified()
-            it.embeddedNullable.notNull.value1.canBeModified()
+            LargeTestModel.embedded.value1.canBeModified()
+            LargeTestModel.embeddedNullable.notNull.value1.canBeModified()
         }
         val writeChildThenParent = Lens<LargeTestModel>().embedded.mapModification(
             Modification.Chain(
@@ -603,7 +603,7 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `whitelist - a rule on a parent allows writing its children`() {
-        val restrictions = whitelistRestrictions<LargeTestModel> { it.embedded.canBeModified() }
+        val restrictions = whitelistRestrictions<LargeTestModel> { LargeTestModel.embedded.canBeModified() }
 
         assertEquals(Condition.Always, restrictions(LargeTestModel.embedded.value1 assign "x"))
         assertEquals(Condition.Always, restrictions(LargeTestModel.embedded assign ClassUsedForEmbedding()))
@@ -612,7 +612,7 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `whitelist - a rule on list elements' field does not allow rewriting whole elements`() {
-        val restrictions = whitelistRestrictions<LargeTestModel> { it.listEmbedded.elements.value2.canBeModified() }
+        val restrictions = whitelistRestrictions<LargeTestModel> { LargeTestModel.listEmbedded.elements.value2.canBeModified() }
 
         assertEquals(Condition.Always, restrictions(LargeTestModel.listEmbedded.updateEach(ClassUsedForEmbedding.value2 assign 3)))
         assertNever(restrictions, LargeTestModel.listEmbedded.updateEach(ClassUsedForEmbedding.value1 assign "x"))
@@ -624,7 +624,7 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `whitelist - writes through a sealed variant use the variant's field path`() {
-        val restrictions = whitelistRestrictions<Holder> { it.thing.asFoo.name.canBeModified() }
+        val restrictions = whitelistRestrictions<Holder> { Holder.thing.asFoo.name.canBeModified() }
 
         assertEquals(Condition.Always, restrictions(Holder.thing.asFoo.name assign "b"))
         assertNever(restrictions, Holder.thing.asFoo assign Polymorphic.Foo("b"))
@@ -633,15 +633,15 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `whitelist - a root assign is refused unless the root is allowed`() {
-        val restrictions = whitelistRestrictions<TestUser> { it.email.canBeModified() }
+        val restrictions = whitelistRestrictions<TestUser> { TestUser.email.canBeModified() }
         assertNever(restrictions, Modification.Assign(TestUser()))
     }
 
     @Test
     fun `whitelist - cannotBeModified carves a field out of an allowed parent`() {
         val restrictions = whitelistRestrictions<LargeTestModel> {
-            it.embedded.canBeModified()
-            it.embedded.value1.cannotBeModified()
+            LargeTestModel.embedded.canBeModified()
+            LargeTestModel.embedded.value1.cannotBeModified()
         }
 
         assertEquals(Condition.Always, restrictions(LargeTestModel.embedded.value2 assign 3))
@@ -653,8 +653,8 @@ class UpdateRestrictionsTest {
     fun `whitelist - a rule on a child applies when writing its allowed parent`() {
         val admin = Condition<LargeTestModel> { it.boolean eq true }
         val restrictions = whitelistRestrictions<LargeTestModel> {
-            it.embedded.canBeModified()
-            it.embedded.value2 requires admin
+            LargeTestModel.embedded.canBeModified()
+            LargeTestModel.embedded.value2 requires admin
         }
 
         assertEquals(Condition.Always, restrictions(LargeTestModel.embedded.value1 assign "x"))
@@ -665,7 +665,7 @@ class UpdateRestrictionsTest {
     fun `whitelist - nullable end date that must be in the future or open`() {
         val admin = Condition<Holder> { it.thing.asFoo.name eq "admin" }
         val restrictions = whitelistRestrictions<Holder> {
-            it.span.endInclusive.requires(admin) { it.notNull.gte(10) or it.eq(null) }
+            Holder.span.endInclusive.requires(admin) { it.notNull.gte(10) or it.eq(null) }
         }
 
         assertEquals(admin, restrictions(Holder.span.endInclusive assign 12))
@@ -680,7 +680,7 @@ class UpdateRestrictionsTest {
     @Test
     fun `mustBe with And on a parent checks the written child`() {
         val restrictions = updateRestrictions<LargeTestModel> {
-            it.embedded.mustBe { (it.value1 eq "CO") and (it.value2 neq 0) }
+            LargeTestModel.embedded.mustBe((ClassUsedForEmbedding.value1 eq "CO") and (ClassUsedForEmbedding.value2 neq 0))
         }
 
         assertNever(restrictions, LargeTestModel.embedded.value1 assign "TX")
@@ -695,7 +695,7 @@ class UpdateRestrictionsTest {
     @Test
     fun `mustBe with Or on a parent refuses child writes it cannot prove`() {
         val restrictions = updateRestrictions<LargeTestModel> {
-            it.embedded.mustBe { (it.value1 eq "CO") or (it.value2 eq 0) }
+            LargeTestModel.embedded.mustBe((ClassUsedForEmbedding.value1 eq "CO") or (ClassUsedForEmbedding.value2 eq 0))
         }
 
         assertNever(restrictions, LargeTestModel.embedded.value1 assign "TX")
@@ -706,7 +706,7 @@ class UpdateRestrictionsTest {
     @Test
     fun `mustBe on a nullable object checks writes inside it`() {
         val restrictions = updateRestrictions<LargeTestModel> {
-            it.embeddedNullable.notNull.mustBe { it.value1 eq "CO" }
+            LargeTestModel.embeddedNullable.notNull.mustBe(ClassUsedForEmbedding.value1 eq "CO")
         }
 
         assertNever(restrictions, LargeTestModel.embeddedNullable.notNull.value1 assign "TX")
@@ -743,8 +743,8 @@ class UpdateRestrictionsTest {
     @Test
     fun `whitelist - writes through asType and Nothing no longer trip unrelated rules`() {
         val restrictions = whitelistRestrictions<Holder> {
-            it.thing.asFoo.name.canBeModified()
-            it.thing.asBar.id.cannotBeModified()
+            Holder.thing.asFoo.name.canBeModified()
+            Holder.thing.asBar.id.cannotBeModified()
         }
 
         assertEquals(Condition.Always, restrictions(Holder.thing.asFoo.name assign "b"))
@@ -755,7 +755,7 @@ class UpdateRestrictionsTest {
     @Test
     fun `a mask under one variant restricts only reads of that variant's fields`() {
         val admin = Condition<Holder> { it.span.start eq 1 }
-        val hidden = mask<Holder> { it.thing.asFoo.name.mask("", unless = admin) }
+        val hidden = mask<Holder> { Holder.thing.asFoo.name.mask("", unless = admin) }
 
         assertEquals(Condition.Always, hidden(Condition { it.thing.asBar.id eq 1 }))
         assertEquals(admin, hidden(Condition { it.thing.asFoo.name eq "x" }))
@@ -770,7 +770,7 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `neq null on an object survives writes inside it but not assigning null`() {
-        val restrictions = updateRestrictions<LargeTestModel> { it.embeddedNullable.mustBe { it neq null } }
+        val restrictions = updateRestrictions<LargeTestModel> { LargeTestModel.embeddedNullable.mustBe { it neq null } }
 
         val nonNull = Condition<LargeTestModel> { it.embeddedNullable neq null }
         assertEquals(nonNull, restrictions(LargeTestModel.embeddedNullable.notNull.value1 assign "x"))
@@ -781,7 +781,7 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `eq null on an object still refuses writes inside it`() {
-        val restrictions = updateRestrictions<LargeTestModel> { it.embeddedNullable.mustBe { it eq null } }
+        val restrictions = updateRestrictions<LargeTestModel> { LargeTestModel.embeddedNullable.mustBe { it eq null } }
 
         assertNever(restrictions, LargeTestModel.embeddedNullable.notNull.value1 assign "x")
         assertEquals(Condition.Always, restrictions(LargeTestModel.embeddedNullable assign null))
@@ -789,8 +789,8 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `Or and Not rules allow writes to fields they do not read`() {
-        val or = updateRestrictions<LargeTestModel> { it.embedded.mustBe { (it.value1 eq "CO") or (it.value1 eq "TX") } }
-        val not = updateRestrictions<LargeTestModel> { it.embedded.mustBe { !(it.value1 eq "x") } }
+        val or = updateRestrictions<LargeTestModel> { LargeTestModel.embedded.mustBe((ClassUsedForEmbedding.value1 eq "CO") or (ClassUsedForEmbedding.value1 eq "TX")) }
+        val not = updateRestrictions<LargeTestModel> { LargeTestModel.embedded.mustBe(!(ClassUsedForEmbedding.value1 eq "x")) }
 
         assertEquals(or.fields.single().limitedTo, or(LargeTestModel.embedded.value2 assign 5))
         assertNever(or, LargeTestModel.embedded.value1 assign "CO")
@@ -802,7 +802,7 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `a rule pinning one variant is checked before writes under another`() {
-        val restrictions = updateRestrictions<Holder> { it.thing.mustBe { it.asFoo.name eq "a" } }
+        val restrictions = updateRestrictions<Holder> { Holder.thing.mustBe(Polymorphic.asFoo.name eq "a") }
         val writeBar = restrictions(Holder.thing.asBar.id assign 999)
 
         assertTrue(writeBar(Holder(thing = Polymorphic.Foo("a"))))
@@ -813,7 +813,7 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `writes under asType require the variant`() {
-        val restrictions = updateRestrictions<Holder> { it.thing.mustBe { it.asFoo.name neq "" } }
+        val restrictions = updateRestrictions<Holder> { Holder.thing.mustBe(Polymorphic.asFoo.name neq "") }
         val writeName = restrictions(Holder.thing.asFoo.name assign "b")
 
         assertTrue(writeName(Holder(thing = Polymorphic.Foo(""))))
@@ -824,7 +824,7 @@ class UpdateRestrictionsTest {
     @Test
     fun `a chain is checked last write first`() {
         val restrictions = updateRestrictions<LargeTestModel> {
-            it.embedded.mustBe { (it.value1 eq "CO") and (it.value2 neq 0) }
+            LargeTestModel.embedded.mustBe((ClassUsedForEmbedding.value1 eq "CO") and (ClassUsedForEmbedding.value2 neq 0))
         }
 
         assertEquals(Condition.Always, restrictions(modificationOf(
@@ -843,7 +843,7 @@ class UpdateRestrictionsTest {
 
     @Test
     fun `forEachIf keeps skipped elements under the rule`() {
-        val restrictions = updateRestrictions<LargeTestModel> { it.listEmbedded.mustBe { it.all { it.value2 gt 2 } } }
+        val restrictions = updateRestrictions<LargeTestModel> { LargeTestModel.listEmbedded.mustBe { it.all { it.value2 gt 2 } } }
 
         assertEquals(Condition.Always, restrictions(LargeTestModel.listEmbedded.updateEach(ClassUsedForEmbedding.value2 assign 3)))
         assertEquals(

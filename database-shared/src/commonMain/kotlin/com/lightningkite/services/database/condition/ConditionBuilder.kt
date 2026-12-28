@@ -85,6 +85,16 @@ public fun <K, C : Collection<T>, T> Optic<K, C>.all(condition: Condition<T>): C
 public fun <K, C : Collection<T>, T> Optic<K, C>.any(condition: Condition<T>): Condition<K> =
     mapCondition(Condition.CollectionAnyElements(condition))
 
+/** Returns a [Condition] that matches when this collection contains [value]. */
+@JsName("xOpticCollectionContains")
+@JvmName("collectionContains")
+public infix fun <K, C : Collection<T>, T> Optic<K, C>.contains(value: T): Condition<K> =
+    any(Condition.Equal(value))
+
+/** Returns a [Condition] that matches when this collection contains at least one of [values]; an empty [values] never matches. */
+public infix fun <K, C : Collection<T>, T> Optic<K, C>.containsAny(values: Collection<T>): Condition<K> =
+    any(Condition.Inside(values.toSet()))
+
 @Deprecated("Pass the element condition directly, e.g. `User.path.tags.all(Lens<String>() neq \"\")`.")
 @JsName("xOpticCollectionAll")
 @JvmName("collectionAll")

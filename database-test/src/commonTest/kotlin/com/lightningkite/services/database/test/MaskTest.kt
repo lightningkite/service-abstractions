@@ -15,11 +15,11 @@ class MaskTest {
             float = 1f
         )
         val mask = mask<LargeTestModel> {
-            it.byte.mask(0, it.never())
-            it.short.mask(0, it.always())
-            it.int.mask(0, it.byte eq 1)
-            it.long.mask(0, it.byte neq 1)
-            it.float.mask(0f, it.string eq "test")
+            LargeTestModel.byte.mask(0, Condition.Never)
+            LargeTestModel.short.mask(0, Condition.Always)
+            LargeTestModel.int.mask(0, LargeTestModel.byte eq 1)
+            LargeTestModel.long.mask(0, LargeTestModel.byte neq 1)
+            LargeTestModel.float.mask(0f, LargeTestModel.string eq "test")
         }
         mask(model).also(::println)
         mask(
@@ -40,7 +40,7 @@ class MaskTest {
         val notMatchingModA = LargeTestModel.embedded.value2 assign 2
         val notMatchingModB = LargeTestModel.int assign 2
 
-        val mask = updateRestrictions<LargeTestModel> { it.embedded.value1 requires it.never() }
+        val mask = updateRestrictions<LargeTestModel> { LargeTestModel.embedded.value1 requires Condition.Never }
 
         assertTrue(mask(matchingMod) is Condition.Never)
         assertTrue(mask(notMatchingModA) is Condition.Always)
@@ -50,9 +50,9 @@ class MaskTest {
     @Test
     fun complexModification() {
         val mask = updateRestrictions<LargeTestModel> {
-            it.embedded.value2.requires<Int>(
-                requires = it.always(),
-                valueMust = { it gt 4 }
+            LargeTestModel.embedded.value2.requires(
+                requires = Condition.Always,
+                valueMust = Condition.GreaterThan(4)
             )
         }
 
@@ -87,7 +87,7 @@ class MaskTest {
         val notMatchingSortA = SortPart(Lens<LargeTestModel>().byte)
         val notMatchingSortV = SortPart(Lens<LargeTestModel>().string)
 
-        val mask = mask<LargeTestModel> { always(it.int.maskedTo(2)) }
+        val mask = mask<LargeTestModel> { always(LargeTestModel.int assign 2) }
 
         assertTrue(mask.permitSort(listOf(matchingSort)) is Condition.Never)
         assertTrue(mask.permitSort(listOf(notMatchingSortA)) is Condition.Always)
@@ -101,7 +101,7 @@ class MaskTest {
         val notMatchingSortA = Condition<LargeTestModel> { it.byte eq 2 }
         val notMatchingSortV = Condition<LargeTestModel> { it.string eq "" }
 
-        val mask = mask<LargeTestModel> { always(it.int.maskedTo(2)) }
+        val mask = mask<LargeTestModel> { always(LargeTestModel.int assign 2) }
 
         assertTrue(mask(matchingSort) is Condition.Never)
         assertTrue(mask(notMatchingSortA) is Condition.Always)

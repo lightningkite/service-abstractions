@@ -27,11 +27,11 @@ abstract class MaskedPermissionsTests {
             "maskedStructures", ModelPermissions(
                 all = Condition.Always,
                 readMask = mask<LargeTestModel> {
-                    it.embedded.mask(ClassUsedForEmbedding("masked", 0))
-                    it.embeddedNullable.mask(null)
-                    it.list.mask(listOf())
-                    it.set.mask(setOf())
-                    it.listEmbedded.mask(listOf())
+                    LargeTestModel.embedded.mask(ClassUsedForEmbedding("masked", 0))
+                    LargeTestModel.embeddedNullable.mask(null)
+                    LargeTestModel.list.mask(listOf())
+                    LargeTestModel.set.mask(setOf())
+                    LargeTestModel.listEmbedded.mask(listOf())
                 }
             )
         )
@@ -62,7 +62,7 @@ abstract class MaskedPermissionsTests {
         val (raw, table) = table(
             "maskedAggregates", ModelPermissions(
                 all = Condition.Always,
-                readMask = mask<LargeTestModel> { it.int.mask(0) }
+                readMask = mask<LargeTestModel> { LargeTestModel.int.mask(0) }
             )
         )
         val secret = raw.insertOne(LargeTestModel(int = 1234))
@@ -79,8 +79,8 @@ abstract class MaskedPermissionsTests {
             "maskedPartials", ModelPermissions(
                 all = Condition.Always,
                 readMask = mask<LargeTestModel> {
-                    it.int.mask(0, unless = Condition<LargeTestModel> { (it.byte eq 1) or (it.short eq 1) })
-                    it.embedded.mask(ClassUsedForEmbedding("masked", 0))
+                    LargeTestModel.int.mask(0, unless = (LargeTestModel.byte eq 1) or (LargeTestModel.short eq 1))
+                    LargeTestModel.embedded.mask(ClassUsedForEmbedding("masked", 0))
                 }
             )
         )
@@ -104,7 +104,7 @@ abstract class MaskedPermissionsTests {
         val (raw, table) = table(
             "maskedElementPartials", ModelPermissions(
                 all = Condition.Always,
-                readMask = mask<LargeTestModel> { it.listEmbedded.elements.value1.mask("masked") }
+                readMask = mask<LargeTestModel> { LargeTestModel.listEmbedded.elements.value1.mask("masked") }
             )
         )
         raw.insertOne(LargeTestModel(listEmbedded = listOf(ClassUsedForEmbedding("secret", 0))))
@@ -119,8 +119,8 @@ abstract class MaskedPermissionsTests {
             "maskedElementWrites", ModelPermissions(
                 all = Condition.Always,
                 readMask = mask<LargeTestModel> {
-                    it.listEmbedded.elements.value1.mask("masked")
-                    it.setEmbedded.elements.value1.mask("masked")
+                    LargeTestModel.listEmbedded.elements.value1.mask("masked")
+                    LargeTestModel.setEmbedded.elements.value1.mask("masked")
                 },
             )
         )
@@ -150,7 +150,7 @@ abstract class MaskedPermissionsTests {
             "maskedWrites", ModelPermissions(
                 create = Condition.Always,
                 read = Condition { it.byte eq 1 },
-                readMask = mask<LargeTestModel> { it.int.mask(0) },
+                readMask = mask<LargeTestModel> { LargeTestModel.int.mask(0) },
                 update = Condition.Always,
                 delete = Condition.Always,
             )

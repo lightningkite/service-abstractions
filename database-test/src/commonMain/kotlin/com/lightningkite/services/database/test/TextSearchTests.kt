@@ -223,7 +223,7 @@ abstract class TextSearchTests {
         val table = raw.withPermissions(
             ModelPermissions(
                 all = Condition.Always,
-                readMask = mask<LargeTestModel> { it.string.mask("", unless = Condition<LargeTestModel> { it.byte eq 1 }) },
+                readMask = mask<LargeTestModel> { LargeTestModel.string.mask("", unless = LargeTestModel.byte eq 1) },
             )
         )
         assertEquals(listOf<Byte>(1), table.findByTextIndex("secret").toList().map { it.model.byte })

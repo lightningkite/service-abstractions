@@ -39,30 +39,30 @@ import kotlinx.serialization.json.JsonNames
  * )
  *
  * // Blacklist mode: restrict specific fields
- * val userRestrictions = updateRestrictions<User> { user ->
+ * val userRestrictions = updateRestrictions<User> {
  *     // Users can't modify their own role
- *     user.role.cannotBeModified()
+ *     User.role.cannotBeModified()
  *
  *     // Credits can only be modified by admins
- *     user.credits requires (user.role eq Role.Admin)
+ *     User.credits requires (User.role eq Role.Admin)
  *
  *     // isActive can only be set to true (no deactivation via this path)
- *     user.isActive.mustBe { it eq true }
+ *     User.isActive.mustBe { it eq true }
  * }
  *
  * // Whitelist mode: only allow specific fields
- * val restrictiveRestrictions = updateRestrictions<User>(mode = Mode.Whitelist) { user ->
+ * val restrictiveRestrictions = updateRestrictions<User>(mode = Mode.Whitelist) {
  *     // Only these fields can be modified
- *     user.email.canBeModified()
- *     user.isActive.canBeModified()
+ *     User.email.canBeModified()
+ *     User.isActive.canBeModified()
  * }
  *
  * // Apply restrictions to a modification
- * val modification = user.email assign "newemail@example.com"
+ * val modification = User.email assign "newemail@example.com"
  * val requiredCondition = userRestrictions(modification)
  * // Use requiredCondition in your update query
  * table.updateMany(
- *     condition = requiredCondition and (user._id eq userId),
+ *     condition = requiredCondition and (User._id eq userId),
  *     modification = modification
  * )
  * ```
@@ -97,7 +97,7 @@ public data class UpdateRestrictions<T>(
      *
      * A [Part] defines both when a field can be modified and what values it can be changed to.
      *
-     * @param property The field path being restricted (e.g., `User.path.email`)
+     * @param property The field path being restricted (e.g., `User.email`)
      * @param requires The condition that must be satisfied on the *existing* record before this field can be modified.
      *   - [Condition.Always]: Field can always be modified (subject to [limitedTo])
      *   - [Condition.Never]: Field cannot be modified at all
@@ -116,9 +116,9 @@ public data class UpdateRestrictions<T>(
      * ```kotlin
      * // Credits can't go negative, and only admins can change them
      * Part(
-     *     property = User.path.credits,
-     *     requires = User.path.role eq Role.Admin,  // Must be admin to modify
-     *     limitedTo = User.path.credits gte 0
+     *     property = User.credits,
+     *     requires = User.role eq Role.Admin,  // Must be admin to modify
+     *     limitedTo = User.credits gte 0
      * )
      * ```
      */
@@ -155,16 +155,16 @@ public data class UpdateRestrictions<T>(
      * ## Usage
      *
      * ```kotlin
-     * val restrictions = updateRestrictions<User> { user ->
-     *     user.role requires (user.role eq Role.Admin)
+     * val restrictions = updateRestrictions<User> {
+     *     User.role requires (User.role eq Role.Admin)
      * }
      *
-     * val mod = User.path.role assign Role.Admin
-     * val condition = restrictions(mod)  // Returns: user.role eq Role.Admin
+     * val mod = User.role assign Role.Admin
+     * val condition = restrictions(mod)  // Returns: User.role eq Role.Admin
      *
      * // Use in update operation
      * table.updateMany(
-     *     condition = condition and (User.path._id eq userId),
+     *     condition = condition and (User._id eq userId),
      *     modification = mod
      * )
      * ```
@@ -221,17 +221,17 @@ public data class UpdateRestrictions<T>(
          * Completely blocks modifications to this field.
          *
          * Blocks any modification that writes this field, in either mode.  In [Mode.Whitelist], use it to carve a
-         * field out of an allowed parent: with `it.a.canBeModified(); it.a.secret.cannotBeModified()`, writes to
+         * field out of an allowed parent: with `Model.a.canBeModified(); Model.a.secret.cannotBeModified()`, writes to
          * `a.other` are allowed, while writes to `a.secret` or to `a` as a whole are blocked.
          *
          * ## Example
          * ```kotlin
-         * updateRestrictions<User> { user ->
+         * updateRestrictions<User> {
          *     // ID cannot be changed
-         *     user._id.cannotBeModified()
+         *     User._id.cannotBeModified()
          *
          *     // Creation timestamp cannot be changed
-         *     user.createdAt.cannotBeModified()
+         *     User.createdAt.cannotBeModified()
          * }
          * ```
          */
@@ -247,10 +247,10 @@ public data class UpdateRestrictions<T>(
          *
          * ## Example
          * ```kotlin
-         * updateRestrictions<User>(mode = Mode.Whitelist) { user ->
+         * updateRestrictions<User>(mode = Mode.Whitelist) {
          *     // Only these fields can be modified
-         *     user.email.canBeModified()
-         *     user.displayName.canBeModified()
+         *     User.email.canBeModified()
+         *     User.displayName.canBeModified()
          *     // All other fields are blocked
          * }
          * ```
@@ -269,15 +269,15 @@ public data class UpdateRestrictions<T>(
          *
          * ## Example
          * ```kotlin
-         * updateRestrictions<User> { user ->
+         * updateRestrictions<User> {
          *     // Only admins can modify the role field
-         *     user.role requires (user.role eq Role.Admin)
+         *     User.role requires (User.role eq Role.Admin)
          *
          *     // Users can only modify their own email
-         *     user.email requires (user._id eq currentUserId)
+         *     User.email requires (User._id eq currentUserId)
          *
          *     // Suspended users cannot modify their profile
-         *     user.displayName requires (user.status neq Status.Suspended)
+         *     User.displayName requires (User.status neq Status.Suspended)
          * }
          * ```
          *
@@ -290,24 +290,39 @@ public data class UpdateRestrictions<T>(
         /**
          * Restricts what values this field can be changed to, without restricting who can change it.
          *
+         * The new value must satisfy [condition].  A write that doesn't set the whole field is only allowed on rows
+         * that already satisfy it; see [Part.limitedTo].
+         *
+         * ## Example
+         * ```kotlin
+         * updateRestrictions<User> {
+         *     // Address must stay in Colorado
+         *     User.address.mustBe(Address.state eq "CO")
+         *
+         *     // Status can't be set to Deleted
+         *     User.status.mustBe(Condition.NotEqual(Status.Deleted))
+         * }
+         * ```
+         */
+        public fun <V> Optic<T, V>.mustBe(condition: Condition<V>) {
+            this@Builder.fields.add(Part(property = this, requires = Condition.Always, limitedTo = this.mapCondition(condition)))
+        }
+
+        /**
+         * Restricts what values this field can be changed to, without restricting who can change it.
+         *
          * The [valueMust] lambda receives a path to the field's value and returns a condition
          * that the new value must satisfy.  A write that doesn't set the whole field is only allowed on rows that
          * already satisfy it; see [Part.limitedTo].
          *
          * ## Example
          * ```kotlin
-         * updateRestrictions<User> { user ->
-         *     // Email must be valid format (simplified example)
-         *     user.email.mustBe { it contains "@" }
-         *
+         * updateRestrictions<User> {
          *     // Age must be reasonable
-         *     user.age.mustBe { (it gte 0) and (it lt 150) }
-         *
-         *     // Status can't be set to Deleted
-         *     user.status.mustBe { it neq Status.Deleted }
+         *     User.age.mustBe { (it gte 0) and (it lt 150) }
          *
          *     // Credits can't go negative.  The condition sees only the new value, not the old one.
-         *     user.credits.mustBe { it gte 0 }
+         *     User.credits.mustBe { it gte 0 }
          * }
          * ```
          *
@@ -320,22 +335,43 @@ public data class UpdateRestrictions<T>(
         /**
          * Makes this field only modifiable when [requires] is met, and restricts what values it can be changed to.
          *
+         * The existing record must match [requires] (checked before the update), and the new value must satisfy
+         * [valueMust] after the modification is applied.
+         *
+         * ## Example
+         * ```kotlin
+         * updateRestrictions<User> {
+         *     // Admins can move the address, but only within Colorado
+         *     User.address.requires(
+         *         requires = User.role eq Role.Admin,
+         *         valueMust = Address.state eq "CO",
+         *     )
+         * }
+         * ```
+         */
+        public fun <V> Optic<T, V>.requires(requires: Condition<T>, valueMust: Condition<V>) {
+            this@Builder.fields.add(Part(property = this, requires = requires, limitedTo = this.mapCondition(valueMust)))
+        }
+
+        /**
+         * Makes this field only modifiable when [requires] is met, and restricts what values it can be changed to.
+         *
          * Combines two types of restrictions:
          * 1. The existing record must match [requires] (checked before update)
          * 2. The new value must satisfy the condition from [valueMust] after the modification is applied
          *
          * ## Example
          * ```kotlin
-         * updateRestrictions<User> { user ->
+         * updateRestrictions<User> {
          *     // Admins can change credits, but only to positive values
-         *     user.credits.requires(
-         *         requires = user.role eq Role.Admin,
+         *     User.credits.requires(
+         *         requires = User.role eq Role.Admin,
          *         valueMust = { it gt 0 }
          *     )
          *
          *     // Moderators can change status, but not to Admin
-         *     user.role.requires(
-         *         requires = user.role eq Role.Moderator,
+         *     User.role.requires(
+         *         requires = User.role eq Role.Moderator,
          *         valueMust = { it neq Role.Admin }
          *     )
          * }
@@ -363,16 +399,16 @@ public data class UpdateRestrictions<T>(
          * ## Example
          * ```kotlin
          * // Base restrictions that apply to all users
-         * val baseRestrictions = updateRestrictions<User> { user ->
-         *     user._id.cannotBeModified()
-         *     user.createdAt.cannotBeModified()
+         * val baseRestrictions = updateRestrictions<User> {
+         *     User._id.cannotBeModified()
+         *     User.createdAt.cannotBeModified()
          * }
          *
          * // Additional restrictions for non-admin operations
-         * val userRestrictions = updateRestrictions<User> { user ->
+         * val userRestrictions = updateRestrictions<User> {
          *     include(baseRestrictions)  // Include base rules
-         *     user.role.cannotBeModified()  // Add additional rules
-         *     user.permissions.cannotBeModified()
+         *     User.role.cannotBeModified()  // Add additional rules
+         *     User.permissions.cannotBeModified()
          * }
          * ```
          *
@@ -392,9 +428,7 @@ public data class UpdateRestrictions<T>(
 /**
  * DSL for defining [UpdateRestrictions] in a type-safe way.
  *
- * This function provides a convenient builder syntax for creating update restrictions.
- * The builder lambda receives the root [Lens] for the type [T], allowing you
- * to reference fields in a type-safe manner.
+ * Inside the block, name fields with the generated optics, e.g. `User.email`.
  *
  * ## Mode
  *
@@ -407,49 +441,49 @@ public data class UpdateRestrictions<T>(
  *
  * ### Basic Blacklist (restricting specific fields)
  * ```kotlin
- * val restrictions = updateRestrictions<User> { user ->
- *     user._id.cannotBeModified()
- *     user.createdAt.cannotBeModified()
- *     user.role requires (user.role eq Role.Admin)
+ * val restrictions = updateRestrictions<User> {
+ *     User._id.cannotBeModified()
+ *     User.createdAt.cannotBeModified()
+ *     User.role requires (User.role eq Role.Admin)
  * }
  * ```
  *
  * ### Whitelist (only allowing specific fields)
  * ```kotlin
- * val publicProfileRestrictions = updateRestrictions<User>(mode = Mode.Whitelist) { user ->
- *     user.displayName.canBeModified()
- *     user.bio.canBeModified()
- *     user.avatarUrl.canBeModified()
+ * val publicProfileRestrictions = updateRestrictions<User>(mode = Mode.Whitelist) {
+ *     User.displayName.canBeModified()
+ *     User.bio.canBeModified()
+ *     User.avatarUrl.canBeModified()
  *     // Everything else is blocked
  * }
  * ```
  *
  * ### Complex restrictions with value constraints
  * ```kotlin
- * val accountRestrictions = updateRestrictions<Account> { account ->
+ * val accountRestrictions = updateRestrictions<Account> {
  *     // Balance can only be modified by system
- *     account.balance requires (account.updatedBy eq "SYSTEM")
+ *     Account.balance requires (Account.updatedBy eq "SYSTEM")
  *
  *     // Status changes require approval, and can't be set to Deleted
- *     account.status.requires(
- *         requires = account.approvedBy neq null,
+ *     Account.status.requires(
+ *         requires = Account.approvedBy neq null,
  *         valueMust = { it neq Status.Deleted }
  *     )
  *
  *     // Credit limit can't go negative
- *     account.creditLimit.mustBe { it gte 0 }
+ *     Account.creditLimit.mustBe { it gte 0 }
  * }
  * ```
  *
  * ### Composing restrictions
  * ```kotlin
- * val baseRestrictions = updateRestrictions<User> { user ->
- *     user._id.cannotBeModified()
+ * val baseRestrictions = updateRestrictions<User> {
+ *     User._id.cannotBeModified()
  * }
  *
- * val extendedRestrictions = updateRestrictions<User> { user ->
+ * val extendedRestrictions = updateRestrictions<User> {
  *     include(baseRestrictions)
- *     user.role.cannotBeModified()
+ *     User.role.cannotBeModified()
  * }
  * ```
  *
@@ -470,9 +504,9 @@ public inline fun <reified T> updateRestrictions(
  *
  * ## Example
  * ```kotlin
- * val restrictions = blacklistRestrictions<User> { user ->
- *     user._id.cannotBeModified()
- *     user.role requires (user.role eq Role.Admin)
+ * val restrictions = blacklistRestrictions<User> {
+ *     User._id.cannotBeModified()
+ *     User.role requires (User.role eq Role.Admin)
  * }
  * ```
  *
@@ -494,9 +528,9 @@ public inline fun <reified T> blacklistRestrictions(
  *
  * ## Example
  * ```kotlin
- * val restrictions = whitelistRestrictions<User> { user ->
- *     user.email.canBeModified()
- *     user.username.canBeModified()
+ * val restrictions = whitelistRestrictions<User> {
+ *     User.email.canBeModified()
+ *     User.username.canBeModified()
  *     // All other fields are blocked
  * }
  * ```
@@ -528,18 +562,18 @@ public inline fun <reified T> whitelistRestrictions(
  * ```kotlin
  * val basePermissions = ModelPermissions<User>(
  *     read = Condition.Always,
- *     update = User.path.role eq Role.Admin,
+ *     update = User.role eq Role.Admin,
  *     updateRestrictions = updateRestrictions {
- *         it._id.cannotBeModified()
+ *         User._id.cannotBeModified()
  *     }
  * )
  *
  * // Add additional restrictions for a specific context
- * val restrictedPermissions = basePermissions.withAdditionalUpdateRestrictions { user ->
+ * val restrictedPermissions = basePermissions.withAdditionalUpdateRestrictions {
  *     // Now also prevent modifying creation date
- *     user.createdAt.cannotBeModified()
+ *     User.createdAt.cannotBeModified()
  *     // And require approval for role changes
- *     user.role requires (user.approvedBy neq null)
+ *     User.role requires (User.approvedBy neq null)
  * }
  * // Result has both original restrictions (_id) AND new ones (createdAt, role)
  * ```
