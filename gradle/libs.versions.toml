@@ -4,53 +4,52 @@ androidDesugaring = "2.1.5"
 androidxSqlite = "2.7.1"
 angusMail = "2.0.5"
 atomicfu = "0.33.0"
-awsVersion = "2.55.5"
-bouncyCastle = "1.86"
-clamAv = "2.1.2"
+awsVersion = "2.60.3"
+bouncyCastle = "1.87"
+clamAv = "2.3.0"
 coroutines = "1.11.0"
 crac = "1.5.0"
 cryptographyCore = "0.6.0"
-dokka = "2.3.0"
-dynamodb = "2.55.4"
+dokka = "2.3.1"
+dynamodb = "2.60.3"
 embedMongo = "5.0.0"
-embeddedPostgres = "2.2.2"
+embeddedPostgres = "2.2.3"
 embeddedRedis = "0.9.1"
-exposed = "1.5.0"
-firebaseAdmin = "9.10.0"
+exposed = "1.6.1"
 freetts = "1.2.2"
-graalVmNative = "1.1.14"
-greenmail = "2.1.14"
-h2 = "2.5.250"
+graalVmNative = "1.1.20"
+greenmail = "2.1.17"
+h2 = "2.5.252"
 hikariCP = "7.1.0"
 kotlin = "2.4.21"
 kotlinCrypto = "0.8.0"
-kotlinLogging = "8.0.4"
+kotlinLogging = "8.0.7"
 kotlinXDatetime = "0.8.0"
-kotlinXIO = "0.9.2"
+kotlinXIO = "0.9.3"
 kotlinXHtml = "0.12.0"
 kotlinXSerialization = "1.13.0"
 ksp = "2.3.13"
-ktor = "3.5.2"
+ktor = "3.6.2"
 lettuce = "7.8.0.RELEASE"
-lightningServer = "5.3.0"
-litertlm = "0.19.0"
-logBackClassic = "1.6.3"
+lightningServer = "1002.0.0"
+litertlm = "0.20.1"
+logBackClassic = "1.6.8"
 memcached = "2.4.9"
-mongoDriver = "5.12.0"
-openTelemetry = "1.66.0"
-openTelemetryInstrumentationAlpha = "2.31.1-alpha"
-pinpointsmsvoicev2 = "1.9.7"
-postgresql = "42.7.13"
+mongoDriver = "5.17.0"
+openTelemetry = "1.68.0"
+openTelemetryInstrumentationAlpha = "2.34.0-alpha"
+pinpointsmsvoicev2 = "1.9.56"
+postgresql = "42.7.15"
 proguard = "7.10.0"
 shadow = "8.1.1"
 slf4j = "2.0.20"
-sqliteJdbc = "3.53.4.0"
+sqliteJdbc = "3.55.0.0"
 sqliteWasm = "3.54.1-build1"
-stripe = "34.0.0"
+stripe = "34.2.0"
 testcontainers = "2.0.5"
-tika = "4.2.0"
+tika = "4.3.0"
 vanniktechMavenPublish = "0.37.0"
-versionCatalogUpdate = "1.1.1"
+versionCatalogUpdate = "1.1.2"
 vosk = "0.3.45"
 
 [libraries]
@@ -69,8 +68,8 @@ aws-nettyNioClient = { module = "software.amazon.awssdk:netty-nio-client", versi
 aws-geoPlaces = { module = "software.amazon.awssdk:geoplaces", version.ref = "awsVersion" }
 aws-s3 = { module = "software.amazon.awssdk:s3", version.ref = "awsVersion" }
 aws-urlConnectionClient = { module = "software.amazon.awssdk:url-connection-client", version.ref = "awsVersion" }
-azure-storage-blob = { module = "com.azure:azure-storage-blob", version = "12.35.1" }
-azure-identity = { module = "com.azure:azure-identity", version = "1.18.6" }
+azure-storage-blob = { module = "com.azure:azure-storage-blob", version = "12.37.2" }
+azure-identity = { module = "com.azure:azure-identity", version = "1.19.0" }
 bouncyCastle = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncyCastle" }
 clamAv = { module = "xyz.capybara:clamav-client", version.ref = "clamAv" }
 tikaCore = { module = "org.apache.tika:tika-core", version.ref = "tika" }
@@ -88,7 +87,6 @@ exposed-core = { module = "org.jetbrains.exposed:exposed-core", version.ref = "e
 exposed-javaTime = { module = "org.jetbrains.exposed:exposed-java-time", version.ref = "exposed" }
 exposed-jdbc = { module = "org.jetbrains.exposed:exposed-jdbc", version.ref = "exposed" }
 exposed-migrationJdbc = { module = "org.jetbrains.exposed:exposed-migration-jdbc", version.ref = "exposed" }
-firebase-admin = { module = "com.google.firebase:firebase-admin", version = { ref = "firebaseAdmin" } }
 freetts = { module = "net.sf.sociaal:freetts", version.ref = "freetts" }
 greenmail = { module = "com.icegreen:greenmail", version.ref = "greenmail" }
 h2 = { module = "com.h2database:h2", version.ref = "h2" }
@@ -135,7 +133,7 @@ openTelemetry-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testi
 pinpointsmsvoicev2 = { module = "aws.sdk.kotlin:pinpointsmsvoicev2", version.ref = "pinpointsmsvoicev2" }
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
 proguard = { module = "com.guardsquare:proguard-gradle", version.ref = "proguard" }
-sentry = { module = "io.sentry:sentry", version = "8.23.0" }
+sentry = { module = "io.sentry:sentry", version = "8.68.0" }
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqliteJdbc" }
 stripe = { module = "com.stripe:stripe-java", version.ref = "stripe" }
@@ -146,14 +144,14 @@ testContainers-postgresql = { module = "org.testcontainers:testcontainers-postgr
 vosk = { module = "com.alphacephei:vosk", version.ref = "vosk" }
 
 [plugins]
-androidApp = { id = "com.android.application", version.ref = "agp" }
-androidKmpLibrary = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+android-app = { id = "com.android.application", version.ref = "agp" }
+android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }
-graalVmNative = { id = "org.graalvm.buildtools.native", version.ref = "graalVmNative" }
+graalVm-native = { id = "org.graalvm.buildtools.native", version.ref = "graalVmNative" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 shadow = { id = "com.github.johnrengelman.shadow", version.ref = "shadow" }
-vanniktechMavenPublish = { id = "com.vanniktech.maven.publish", version.ref = "vanniktechMavenPublish" }
+vanniktech-maven-publish = { id = "com.vanniktech.maven.publish", version.ref = "vanniktechMavenPublish" }
 versionCatalogUpdate = { id = "nl.littlerobots.version-catalog-update", version.ref = "versionCatalogUpdate" }

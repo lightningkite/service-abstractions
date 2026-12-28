@@ -28,7 +28,7 @@ class EmptyModifierPruneTest {
         val bson = KBson()
         val model = HealthCheckTestModel("HealthCheck")
         val update = Modification.Assign(model).bson(HealthCheckTestModel.serializer(), bson)
-        update.upsert(model, HealthCheckTestModel.serializer(), bson)
+        update.upsert(Document(), model, HealthCheckTestModel.serializer(), bson)
         update.document.forEach { (key, value) ->
             if (value is Document) assertTrue(value.isNotEmpty(), "modifier $key must not be an empty document")
         }

@@ -57,7 +57,8 @@ public class SqliteDatabase(
     // file system only allows one.  That also makes every operation atomic.
     private val lock = Mutex()
     private var connection: SQLiteConnection? = null
-    private val prepared = HashSet<String>()
+    // By SqliteTable, not name: a changed model under the same name gets its own SqliteTable, whose columns may need adding.
+    private val prepared = HashSet<SqliteTable<*>>()
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : Any> table(tableDef: DatabaseTableDefinition<T>): SqliteTable<T> =
@@ -83,11 +84,11 @@ public class SqliteDatabase(
             }
             connection.execute(Sql("BEGIN IMMEDIATE"))
             try {
-                val created = table.name !in prepared
+                val created = table !in prepared
                 if (created) table.migrate(connection)
                 connection.block().also {
                     connection.execute(Sql("COMMIT"))
-                    if (created) prepared += table.name
+                    if (created) prepared += table
                 }
             } catch (e: Throwable) {
                 // SQLite rolls back by itself after some errors, and then ROLLBACK fails; the original error is the one to report.

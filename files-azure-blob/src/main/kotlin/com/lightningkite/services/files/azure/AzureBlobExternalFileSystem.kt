@@ -26,6 +26,7 @@ import com.lightningkite.services.files.ExternalFile
 import com.lightningkite.services.files.ExternalFileSystem
 import com.lightningkite.services.files.ExternalPath
 import com.lightningkite.services.files.FileInfo
+import com.lightningkite.services.files.UploadRequest
 import com.lightningkite.services.telemetry.TelemetryAttributes
 import com.lightningkite.services.telemetry.TelemetryKeys
 import com.lightningkite.services.telemetry.telemetryTrace
@@ -231,6 +232,20 @@ public class AzureBlobExternalFileSystem(
         val duration = timeout ?: signedUrlDuration ?: return blob.blobUrl
         val expiry = OffsetDateTime.now().plus(duration.toJavaDuration())
         return "${blob.blobUrl}?${sas(blob, expiry, BlobSasPermission().setReadPermission(true))}"
+    }
+
+    /**
+     * A PUT Blob whose SAS grants create without write, which Azure documents as unable to overwrite an
+     * existing blob. The whole file must go in one request: staging blocks needs write permission.
+     */
+    override fun uploadRequest(path: ExternalPath, timeout: Duration): UploadRequest {
+        val blob = blob(path)
+        val expiry = OffsetDateTime.now().plus(timeout.toJavaDuration())
+        return UploadRequest(
+            method = "PUT",
+            url = "${blob.blobUrl}?${sas(blob, expiry, BlobSasPermission().setCreatePermission(true))}",
+            headers = mapOf("x-ms-blob-type" to "BlockBlob"),
+        )
     }
 
     override fun uploadUrl(path: ExternalPath, timeout: Duration): String {

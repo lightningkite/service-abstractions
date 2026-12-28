@@ -3,6 +3,7 @@ package com.lightningkite.services.database.test
 import com.lightningkite.services.TestSettingContext
 import com.lightningkite.services.database.Database
 import com.lightningkite.services.database.InMemoryDatabase
+import kotlin.test.Ignore
 import kotlin.test.Test
 
 class RamAggregationsTest : AggregationsTest() {
@@ -111,4 +112,16 @@ class RamMaskedPermissionsTests : MaskedPermissionsTests() {
 
 class RamVectorIndexTests : VectorIndexTests() {
     override val database: com.lightningkite.services.database.VectorDatabase = InMemoryDatabase("test", context = TestSettingContext())
+}
+
+class RamVirtualModelTests : VirtualModelTests() {
+    override val database: Database = InMemoryDatabase("test", context = TestSettingContext())
+
+    // InMemoryDatabase keys its tables by name and descriptor and holds live objects, not a stored form, so a changed
+    // struct opens a new, empty table.  There are no old rows to evolve.
+    @Ignore @Test override fun addingAnOptionalFieldWithADefault() = super.addingAnOptionalFieldWithADefault()
+    @Ignore @Test override fun addingANullableField() = super.addingANullableField()
+    @Ignore @Test override fun oldRowsMatchAQueryOnAnAddedFieldsDefault() = super.oldRowsMatchAQueryOnAnAddedFieldsDefault()
+    @Ignore @Test override fun removingAFieldThatRowsStillHold() = super.removingAFieldThatRowsStillHold()
+    @Ignore @Test override fun reorderingFields() = super.reorderingFields()
 }

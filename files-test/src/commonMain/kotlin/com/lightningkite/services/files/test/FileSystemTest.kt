@@ -342,4 +342,29 @@ abstract class FileSystemTests {
             }
         }
     }
+
+    /** An upload request creates the file once; a second upload through it must not replace the content. */
+    @Test
+    open fun testSingleUseUpload() {
+        val system = system ?: run {
+            println("Could not test because the file system isn't supported here.")
+            return
+        }
+        runSuspendingTest {
+            val testFile = system.root.then("single-use.txt")
+            val request = testFile.uploadRequest(1.hours)
+            suspend fun send(message: String) = client.request(request.url) {
+                method = HttpMethod.parse(request.method)
+                for ((key, value) in request.headers) headers.append(key, value)
+                setBody(TextContent(message, ContentType.Text.Plain))
+            }
+            try {
+                assertTrue(send("first").status.isSuccess())
+                assertFalse(send("second").status.isSuccess(), "A second upload must be refused")
+                assertEquals("first", testFile.get()!!.data.text())
+            } finally {
+                testFile.delete()
+            }
+        }
+    }
 }

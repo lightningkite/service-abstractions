@@ -8,7 +8,11 @@ import com.lightningkite.lightningserver.engine.netty.NettyEngine
 import com.lightningkite.lightningserver.http.*
 import com.lightningkite.lightningserver.pathing.fullUrl
 import com.lightningkite.lightningserver.plainText
+import com.lightningkite.lightningserver.InternalLightningServerApi
+import com.lightningkite.lightningserver.runtime.Execution
+import com.lightningkite.lightningserver.runtime.Invocation
 import com.lightningkite.lightningserver.runtime.ServerRuntime
+import com.lightningkite.lightningserver.runtime.execute
 import com.lightningkite.lightningserver.runtime.location
 import com.lightningkite.lightningserver.settings.loadFromFile
 import com.lightningkite.lightningserver.typed.*
@@ -84,8 +88,12 @@ object TwilioLightningServerDemo {
                 e.printStackTrace()
             }
         }
+        // The CLI isn't caused by any request, so it runs as its own Direct execution.
+        @OptIn(InternalLightningServerApi::class)
         with(engine) {
-            PhoneServer.cliInteractive()
+            execute("cli", Invocation.Unrequested(Execution.Direct(Execution.ID.generate()))) {
+                PhoneServer.cliInteractive()
+            }
         }
         serverJob.cancelAndJoin()
 

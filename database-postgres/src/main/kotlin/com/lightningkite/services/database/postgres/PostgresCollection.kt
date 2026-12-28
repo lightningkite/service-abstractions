@@ -21,6 +21,7 @@ import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
 import org.jetbrains.exposed.v1.jdbc.*
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.transactions.inTopLevelSuspendTransaction
+import org.jetbrains.exposed.v1.jdbc.vendors.currentDialectMetadata
 import java.sql.Connection.TRANSACTION_READ_COMMITTED
 import java.sql.Connection.TRANSACTION_SERIALIZABLE
 
@@ -100,9 +101,11 @@ public class PostgresCollection<T : Any>(
     @OptIn(ExperimentalSerializationApi::class)
     internal val prepare = scope.async(Dispatchers.Unconfined, start = CoroutineStart.LAZY) {
         t {
-            additiveSchemaStatements(exposedTables).forEach {
-                exec(it)
-            }
+            val statements = additiveSchemaStatements(exposedTables)
+            statements.forEach { exec(it) }
+            // Exposed caches table metadata and raw DDL doesn't invalidate it, so without this a table created here
+            // still looks absent to the next collection prepared under the same name, which then never adds its columns.
+            if (statements.isNotEmpty()) currentDialectMetadata.resetCaches()
             if (textIndexColumns != null) {
                 val indexName = db.identifierManager.quoteIfNecessary("${table.tableName}_text_search")
                 exec("CREATE INDEX IF NOT EXISTS $indexName ON ${identity(table)} USING GIN ((${textSearchVector(textIndexColumns)}))")

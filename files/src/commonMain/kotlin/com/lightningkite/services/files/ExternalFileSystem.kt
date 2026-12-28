@@ -202,8 +202,28 @@ public interface ExternalFileSystem : Service {
 
     /**
      * Generates a signed URL that can be used to upload content to the file at [path].
+     *
+     * The URL can be used any number of times until [timeout] passes, so whoever holds it can replace
+     * the file's content after it has been checked or stored. Prefer [uploadRequest].
      */
     public fun uploadUrl(path: ExternalPath, timeout: Duration): String
+
+    /**
+     * A request a client can use to upload the file at [path], once.
+     *
+     * Implementations must guarantee all of the following, because callers scan the uploaded file where it
+     * lies and then trust it:
+     * - the file appears only once its content is complete, along with its media type;
+     * - of any number of uploads through this request, including concurrent ones, exactly one lands;
+     * - once it has appeared, nothing done with the request can change it.
+     *
+     * The client must send exactly the [UploadRequest.method] and [UploadRequest.headers] given; the
+     * backend may have signed them into the request.
+     *
+     * @throws UnsupportedOperationException if this file system cannot guarantee that.
+     */
+    public fun uploadRequest(path: ExternalPath, timeout: Duration): UploadRequest =
+        throw UnsupportedOperationException("File system '$name' cannot issue single-use upload requests.")
 
     /**
      * Parses an absolute URL of the kind this backend stored before the canonical `sf://` form

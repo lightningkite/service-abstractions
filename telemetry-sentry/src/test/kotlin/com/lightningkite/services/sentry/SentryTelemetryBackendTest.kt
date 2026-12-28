@@ -5,12 +5,15 @@ import com.lightningkite.services.telemetry.TelemetryAttributes
 import com.lightningkite.services.telemetry.TelemetryBackend
 import com.lightningkite.services.telemetry.TelemetryKeys
 import io.opentelemetry.sdk.trace.SdkTracerProvider
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
+import io.opentelemetry.sdk.trace.export.SpanExporter
 import io.sentry.SentryEvent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class SentryTelemetryBackendTest {
     object Wrapped : TelemetryBackend by TelemetryBackend.Noop {
@@ -39,7 +42,11 @@ class SentryTelemetryBackendTest {
         options.setBeforeSend { event, hint -> ours.execute(event, hint)?.let { sent += it }; null }
 
         val error = IllegalStateException("Failed calling https://user:hunter2@example.com/path")
-        val span = SdkTracerProvider.builder().build().get("test").spanBuilder("request").startSpan()
+        // Without a span processor, the SDK hands out invalid no-op spans (OTel 1.68+).
+        val span = SdkTracerProvider.builder()
+            .addSpanProcessor(SimpleSpanProcessor.create(SpanExporter.composite()))
+            .build().get("test").spanBuilder("request").startSpan()
+        assertTrue(span.spanContext.isValid, "test span should have a real trace ID")
         span.makeCurrent().use {
             backend.reportError(error, TelemetryAttributes { put(TelemetryKeys.Http.route, "/things/{id}") })
         }

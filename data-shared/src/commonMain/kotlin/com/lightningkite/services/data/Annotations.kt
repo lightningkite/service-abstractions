@@ -17,7 +17,8 @@ import kotlin.reflect.KClass
  * - Configure admin UI behavior ([AdminSearchFields], [AdminTableColumns], [AdminHidden], etc.)
  * - Specify database indexes ([Index], [IndexSet], [TextIndex])
  * - Add metadata ([DisplayName], [Description], [Hint])
- * - Define relationships ([References], [MultipleReferences])
+ * - Define relationships ([References], [MultipleReferences], [Reverse])
+ * - Mark the field holding a record's state ([Status])
  *
  * These annotations are processed by:
  * - `database-processor` KSP plugin for code generation
@@ -341,6 +342,7 @@ public annotation class Queryable
 @Target(AnnotationTarget.PROPERTY, AnnotationTarget.FIELD, AnnotationTarget.CLASS)
 public annotation class References(
     val references: KClass<*>,
+    @Deprecated("Use @Reverse on the same field.")
     val reverseName: String = "",
 )
 
@@ -349,8 +351,24 @@ public annotation class References(
 @Target(AnnotationTarget.PROPERTY, AnnotationTarget.FIELD)
 public annotation class MultipleReferences(
     val references: KClass<*>,
+    @Deprecated("Use @Reverse on the same field.")
     val reverseName: String = "",
 )
+
+/**
+ * Names what the records pointing here through this field are called from the other side:
+ * `@Reverse("Placements") val location: CareLocation.ID` lists a location's "Placements".
+ */
+@SerialInfo
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.PROPERTY)
+public annotation class Reverse(val name: String)
+
+/** This field says what state the record is in. UIs show it as a chip beside the record's title and in lists. */
+@SerialInfo
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.PROPERTY)
+public annotation class Status
 
 @SerialInfo
 @Retention(AnnotationRetention.BINARY)
@@ -429,14 +447,6 @@ public annotation class TextIndex(val fields: Array<String>)
 )
 public annotation class ExperimentalLightningServer(val explanation: String)
 
-@RequiresOptIn(level = RequiresOptIn.Level.ERROR)
-@MustBeDocumented
-@Retention(AnnotationRetention.BINARY)
-@Target(
-    AnnotationTarget.CONSTRUCTOR,
-    AnnotationTarget.FUNCTION,
-    AnnotationTarget.PROPERTY_SETTER,
-)
 /**
  * When a function or constructor is marked as [Unsafe] it means that it bypasses some invariant,
  * and it is the user or caller's responsibility to ensure the invariant is upheld.
@@ -454,4 +464,12 @@ public annotation class ExperimentalLightningServer(val explanation: String)
  * Code applying this annotation should explain exactly what invariant is that it breaks, and
  * what the caller must do to ensure the invariant is upheld in the docstring.
  * */
+@RequiresOptIn(level = RequiresOptIn.Level.ERROR)
+@MustBeDocumented
+@Retention(AnnotationRetention.BINARY)
+@Target(
+    AnnotationTarget.CONSTRUCTOR,
+    AnnotationTarget.FUNCTION,
+    AnnotationTarget.PROPERTY_SETTER,
+)
 public annotation class Unsafe(val invariant: String)

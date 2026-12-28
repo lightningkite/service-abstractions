@@ -1,10 +1,14 @@
 package com.lightningkite.services.email.imap
 
 import com.icegreen.greenmail.util.*
+import com.lightningkite.lightningserver.InternalLightningServerApi
 import com.lightningkite.lightningserver.definition.builder.ServerBuilder
 import com.lightningkite.lightningserver.engine.netty.NettyEngine
 import com.lightningkite.lightningserver.http.*
+import com.lightningkite.lightningserver.runtime.Execution
+import com.lightningkite.lightningserver.runtime.Invocation
 import com.lightningkite.lightningserver.runtime.ServerRuntime
+import com.lightningkite.lightningserver.runtime.execute
 import com.lightningkite.lightningserver.settings.loadFromFile
 import com.lightningkite.services.data.*
 import com.lightningkite.services.email.EmailInboundService
@@ -108,9 +112,12 @@ object ImapLightningServerDemo {
             }
 
             delay(1.seconds)
-
+            // The CLI isn't caused by any request, so it runs as its own Direct execution.
+            @OptIn(InternalLightningServerApi::class)
             with(engine) {
-                ImapServer.cliInteractive()
+                execute("cli", Invocation.Unrequested(Execution.Direct(Execution.ID.generate()))) {
+                    ImapServer.cliInteractive()
+                }
             }
 
             serverJob.cancelAndJoin()

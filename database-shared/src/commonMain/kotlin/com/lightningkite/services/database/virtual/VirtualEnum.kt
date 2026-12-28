@@ -73,7 +73,7 @@ public data class VirtualEnumOption(
     val index: Int,
 )
 
-public class VirtualEnumValue(
+public data class VirtualEnumValue(
     public val enum: VirtualEnum,
     public val index: Int,
 ) : Comparable<VirtualEnumValue> {

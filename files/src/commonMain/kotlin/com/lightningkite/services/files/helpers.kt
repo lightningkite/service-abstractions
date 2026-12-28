@@ -75,6 +75,15 @@ public val ExternalFile.serverFile: ServerFile get() = ServerFile(toString())
 
 internal expect val Dispatchers.Io: CoroutineDispatcher
 
+/**
+ * Makes [link] a second name for the existing file [existing], in one atomic step that refuses to replace
+ * anything: the only file-system primitive that claims a name for exactly one caller.
+ *
+ * @return false if [link] already exists
+ * @throws UnsupportedOperationException on platforms without hard links
+ */
+internal expect fun createHardLink(link: kotlinx.io.files.Path, existing: kotlinx.io.files.Path): Boolean
+
 /*
  * TODO: API Recommendations
  *

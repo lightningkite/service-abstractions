@@ -489,6 +489,13 @@ internal fun <T> Modification<T>.bson(
     return update
 }
 
+// Only `$and` is opened, because those are the equalities Mongo copies into the document an upsert inserts.
+private fun Document.matchedPaths(): List<String> = entries.flatMap { (key, value) ->
+    if (key == "\$and") (value as List<*>).flatMap { (it as Document).matchedPaths() }
+    else if (key.startsWith("\$")) emptyList()
+    else listOf(key)
+}
+
 /**
  * Tries to turn this update into a single atomic upsert by adding a `$setOnInsert` of [model],
  * returning false if it can't be proven equivalent to "insert [model] as-is" (the caller then falls
@@ -509,7 +516,11 @@ internal fun <T> Modification<T>.bson(
  * nested field force-cast the missing value and threw NullPointerException, and a dotted key in
  * [restrict] silently read as "absent from the model" and let an unprovable upsert through.
  */
-internal fun <T> UpdateWithOptions.upsert(model: T, serializer: KSerializer<T>, bson: KBson): Boolean {
+internal fun <T> UpdateWithOptions.upsert(filter: Document, model: T, serializer: KSerializer<T>, bson: KBson): Boolean {
+    // Mongo refuses to build the inserted document when the filter matches both a field and a path inside it,
+    // as a permission on part of a compound `_id` does to an upsert by id ("cannot infer query fields to set").
+    val matched = filter.matchedPaths()
+    if (matched.any { outer -> matched.any { it.startsWith("$outer.") } }) return false
     // With a check, Mongo would insert where a row matched but failed the check.
     if (check != null) return false
     val set: Document? = (document["\$set"] as? Document) ?: (document["\$set"] as? BsonDocument)?.toDocument()

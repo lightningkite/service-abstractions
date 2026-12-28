@@ -233,6 +233,8 @@ public class SerializationRegistry(public val module: SerializersModule) {
             RelativeTemperature.serializer(),
             DataSize.serializer(),
             Cents.serializer(),
+            OngoingLocalDateRange.serializer(),
+            ClosedLocalDateRange.serializer(),
         ).forEach {
             register(it)
             register(it, it.descriptor.serialName.replace("com.lightningkite.services.data", "com.lightningkite"))
@@ -572,7 +574,7 @@ public class SerializationRegistry(public val module: SerializersModule) {
                 )
             }
 
-            StructureKind.CLASS -> if (value.descriptor.isInline && value.descriptor.getElementDescriptor(0).kind is PrimitiveKind) {
+            StructureKind.CLASS, StructureKind.OBJECT -> if (value.descriptor.isInline && value.descriptor.getElementDescriptor(0).kind is PrimitiveKind) {
                 (value as? GeneratedSerializer<*>)?.childSerializers()?.getOrNull(0)?.let { inner ->
                     register(
                         VirtualAlias(
