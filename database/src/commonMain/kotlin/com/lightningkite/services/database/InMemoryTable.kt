@@ -157,7 +157,7 @@ public open class InMemoryTable<Model : Any>(
         is Condition.OnField<*, *> ->
             if (c.key.name == "_id") when (val inner = c.condition) {
                 is Condition.Equal<*> -> listOf(inner.value)
-                is Condition.Inside<*> -> inner.values.distinct()
+                is Condition.Inside<*> -> inner.values.toList()
                 else -> null
             } else null
         is Condition.And -> c.conditions.firstNotNullOfOrNull { idEqualityKeys(it) }
