@@ -785,6 +785,27 @@ class SesEmailInboundServiceTest {
         assertEquals("sender@example.com", email.envelope!!.from.raw)
     }
 
+    /** Bounces and most automatic replies are sent with an empty envelope sender (RFC 5321 section 4.5.5). */
+    @Test
+    fun testParseEmail_emptyEnvelopeSender() = runTest {
+        val service = createServiceWithCachedCert()
+        for (source in listOf("", "<>")) {
+            val notification = SnsTestUtils.createSignedNotification(
+                type = "Notification",
+                message = SnsTestUtils.createSesNotificationMessage(from = "mailer-daemon@example.com", source = source),
+                privateKey = keyPair.private,
+                certUrl = certUrl
+            )
+            val email = service.onReceived.parse(
+                queryParameters = emptyList(),
+                headers = emptyMap(),
+                body = TypedData.text(json.encodeToString(notification), MediaType.Application.Json)
+            )
+            assertEquals("mailer-daemon@example.com", email.from.value.raw)
+            assertTrue(email.envelope!!.from.isEmpty())
+        }
+    }
+
     // ==================== Helpers ====================
 
     private fun createService(): SesEmailInboundService {

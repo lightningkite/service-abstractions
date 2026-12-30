@@ -78,7 +78,7 @@ internal class MongoVectorIndex<ID : Comparable<ID>>(
 
     override fun ids(): Flow<ID> = flow {
         val rows = IdRow.serializer(id.serializer)
-        table.access.run { find().projection(Projections.include("_id")).toList() }
+        table.access.run { find().projection(Projections.include("_id")).batchSize(DRAINED_BATCH_SIZE).toList() }
             .forEach { emit(table.bson.parse(rows, it)._id) }
     }
 
@@ -96,7 +96,7 @@ internal class MongoVectorIndex<ID : Comparable<ID>>(
             documentOf("\$project" to documentOf("_id" to 1, "score" to documentOf("\$meta" to "vectorSearchScore"))),
         )
         val rows = ScoredRow.serializer(id.serializer)
-        return table.access.run { aggregate<BsonDocument>(pipeline).toList() }
+        return table.access.run { aggregate<BsonDocument>(pipeline).batchSize(DRAINED_BATCH_SIZE).toList() }
             .map { table.bson.parse(rows, it).let { row -> ScoredResult(row._id, row.score.toFloat()) } }
     }
 }

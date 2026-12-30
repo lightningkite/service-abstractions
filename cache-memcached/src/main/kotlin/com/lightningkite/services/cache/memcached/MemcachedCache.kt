@@ -13,7 +13,11 @@ import net.rubyeye.xmemcached.MemcachedClient
 import net.rubyeye.xmemcached.XMemcachedClient
 import net.rubyeye.xmemcached.autodiscovery.AutoDiscoveryCacheClient
 import java.net.InetSocketAddress
+import kotlin.math.ceil
+import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.DurationUnit
 
 /**
  * Memcached implementation of the Cache abstraction using XMemcached client.
@@ -134,6 +138,16 @@ public class MemcachedCache(
         timeToLive?.let { put(Cache.TelemetryKeys.ttl, it.inWholeSeconds) }
     }
 
+    /**
+     * Memcached's form of [timeToLive]: whole seconds, where 0 means never.
+     * It reads anything over 30 days as a Unix timestamp, so those are sent as one, no later than 2038.
+     */
+    private fun expirationTime(timeToLive: Duration?): Int {
+        if (timeToLive == null) return 0
+        if (timeToLive <= 30.days) return ceil(timeToLive.toDouble(DurationUnit.SECONDS)).toInt()
+        return (Clock.System.now() + timeToLive).epochSeconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
     /** Establishes the underlying XMemcached client. Optional — every operation does this lazily. */
     override suspend fun connect() {
         client
@@ -173,7 +187,7 @@ public class MemcachedCache(
             withContext(Dispatchers.IO) {
                 if (!client.set(
                         key,
-                        timeToLive?.inWholeSeconds?.toInt() ?: 0,
+                        expirationTime(timeToLive),
                         json.encodeToString(serializer, value)
                     )
                 ) throw IllegalStateException("Failed to set value in Memcached")
@@ -189,7 +203,7 @@ public class MemcachedCache(
         val result = withContext(Dispatchers.IO) {
             client.add(
                 key,
-                timeToLive?.inWholeSeconds?.toInt() ?: 0,
+                expirationTime(timeToLive),
                 json.encodeToString(serializer, value)
             )
         }
@@ -201,14 +215,14 @@ public class MemcachedCache(
         telemetryTrace("add", attributes = TelemetryAttributes { putAll(spanAttrs(key, timeToLive)); put(Cache.TelemetryKeys.value, value) }) {
             withContext(Dispatchers.IO) {
                 // Memcached's incr/decr commands only accept non-negative deltas.
-                // Negative deltas must use decr; initValue is used when the key doesn't exist.
+                // Negative deltas must use decr, which stops at zero; the last argument is the result for a missing key.
                 val result = if (value >= 0) {
                     client.incr(key, value, value)
                 } else {
-                    client.decr(key, -value, -value)
+                    client.decr(key, -value, 0)
                 }
                 timeToLive?.let {
-                    client.touch(key, it.inWholeSeconds.toInt())
+                    client.touch(key, expirationTime(it))
                 }
                 result
             }
@@ -229,8 +243,7 @@ public class MemcachedCache(
         timeToLive: Duration?,
     ): Boolean = telemetryTrace("compareAndSet", attributes = spanAttrs(key, timeToLive), dimensions = setOf(Cache.TelemetryKeys.casSuccess)) { span ->
         val result = withContext(Dispatchers.IO) {
-            // Early return if expected equals new
-            if (expected == new) return@withContext true
+            if (expected == null && new == null) return@withContext true
 
             // Get the current value with CAS token
             val getsResult = client.gets<String>(key)
@@ -265,7 +278,7 @@ public class MemcachedCache(
                     // Key doesn't exist, use add (atomic set-if-not-exists)
                     client.add(
                         key,
-                        timeToLive?.inWholeSeconds?.toInt() ?: 0,
+                        expirationTime(timeToLive),
                         json.encodeToString(serializer, new)
                     )
                 }
@@ -274,7 +287,7 @@ public class MemcachedCache(
                     // Key exists and we have a CAS token, use it for atomic update
                     client.cas(
                         key,
-                        timeToLive?.inWholeSeconds?.toInt() ?: 0,
+                        expirationTime(timeToLive),
                         json.encodeToString(serializer, new),
                         getsResult!!.cas
                     )

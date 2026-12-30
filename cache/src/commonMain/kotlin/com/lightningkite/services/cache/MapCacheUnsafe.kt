@@ -125,7 +125,7 @@ public open class MapCacheUnsafe(
         new: T?,
         timeToLive: Duration?,
     ): Boolean {
-        if (expected == new) return true
+        if (expected == null && new == null) return true
         assertValidTtl(timeToLive)
         val existing = entries[key]?.takeIf { it.expires == null || it.expires > Clock.default().now() }
         if (existing?.value as? T != expected) return false

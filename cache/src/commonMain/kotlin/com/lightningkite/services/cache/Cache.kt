@@ -166,7 +166,7 @@ public interface Cache : Service {
         new: T?,
         timeToLive: Duration? = null,
     ): Boolean {
-        if (expected == new) return true
+        if (expected == null && new == null) return true
         if (expected != get(key, serializer)) return false
         if (new != null) {
             set(key, new, serializer, timeToLive)

@@ -361,7 +361,8 @@ public class SesEmailInboundService(
 
         // Build envelope
         val envelope = EmailEnvelope(
-            from = mail.source.toEmailAddress(),
+            // Bounces and automatic replies have no envelope sender.
+            from = if (mail.source.isEmpty() || mail.source == "<>") EmailAddress.EMPTY else mail.source.toEmailAddress(),
             to = mail.destination.map { it.toEmailAddress() }
         )
 

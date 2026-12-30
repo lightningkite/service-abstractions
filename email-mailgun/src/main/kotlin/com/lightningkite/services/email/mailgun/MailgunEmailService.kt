@@ -4,6 +4,7 @@ import com.lightningkite.services.telemetry.TelemetryAttributes
 import com.lightningkite.services.telemetry.TelemetryKey
 import com.lightningkite.services.telemetry.TelemetryKeys
 import com.lightningkite.services.SettingContext
+import com.lightningkite.services.data.TypedData
 import com.lightningkite.services.email.*
 import com.lightningkite.services.http.client
 import com.lightningkite.services.telemetry.telemetryTrace
@@ -12,6 +13,7 @@ import io.ktor.client.request.basicAuth
 import io.ktor.client.request.forms.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import kotlinx.coroutines.CancellationException
 
 /**
  * @param baseClient sends the Mailgun requests. Tests pass a `MockEngine`-backed client.
@@ -44,6 +46,32 @@ public class MailgunEmailService(
         }
     }
 
+    /** RFC 5322 only allows punctuation in a name inside quotes. */
+    private fun EmailAddressWithName.toHeader(): String {
+        val name = label ?: return value.raw
+        if (name.none { it in "()<>[]:;@\\,.\"" }) return "$name <${value.raw}>"
+        return "\"${name.replace("\\", "\\\\").replace("\"", "\\\"")}\" <${value.raw}>"
+    }
+
+    /** A failed email doesn't stop the ones after it.  The failures are thrown once every email has been tried. */
+    private suspend fun sendEach(emails: Iterable<Email>) {
+        val failures = mutableListOf<Exception>()
+        for (email in emails) {
+            if (email.to.isEmpty() && email.cc.isEmpty() && email.bcc.isEmpty()) continue
+            try {
+                sendImpl(email)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failures.add(e)
+            }
+        }
+        failures.firstOrNull()?.let { first ->
+            failures.drop(1).forEach(first::addSuppressed)
+            throw first
+        }
+    }
+
     private suspend fun sendImpl(email: Email) {
         // Read attachment bytes here (suspend context); FormBuilder.append's bodyBuilder is not suspend.
         val attachmentBytes = email.attachments.map { it to it.typedData.data.bytes() }
@@ -54,11 +82,10 @@ public class MailgunEmailService(
                 // email.from.value (the address the caller actually configured) must be honored when
                 // present — falling back to noreply@$domain unconditionally silently broke reply-to
                 // flows and DKIM/sender-alignment for any caller-specified sender.
-                val fromAddress = email.from?.value?.raw ?: "noreply@$domain"
-                append("from", email.from?.label?.let { "$it <$fromAddress>" } ?: fromAddress)
-                email.to.forEach {
-                    append("to", it.value.raw)
-                }
+                append("from", email.from?.toHeader() ?: "noreply@$domain")
+                email.to.forEach { append("to", it.toHeader()) }
+                email.cc.forEach { append("cc", it.toHeader()) }
+                email.bcc.forEach { append("bcc", it.toHeader()) }
                 append("subject", email.subject)
                 append("text", email.plainText)
                 append("html", email.html)
@@ -118,19 +145,13 @@ public class MailgunEmailService(
             put(TelemetryKey.OfString("email.subject"), template.subject)
             put(TelemetryKey.OfLong("email.personalizations.count"), personalizations.size.toLong())
         }) { _ ->
-            personalizations
-                .asSequence()
-                .map {
-                    it(template).copy(
-                        from = template.from,
-                    )
-                }
-                .forEach { email ->
-                    sendImpl(email)
-                }
+            // Every email needs the attachments, but some data can only be read once.
+            val reusable = template.copy(attachments = template.attachments.map {
+                it.copy(typedData = TypedData.bytes(it.typedData.data.bytes(), it.typedData.mediaType))
+            })
+            sendEach(personalizations.map { it(reusable) })
         }
     }
-
 
     override suspend fun sendBulk(emails: Collection<Email>) {
         if (emails.isEmpty()) return
@@ -143,9 +164,7 @@ public class MailgunEmailService(
             put(TelemetryKey.OfString("email.from"), domain)
             put(TelemetryKey.OfLong("email.count"), emails.size.toLong())
         }) { _ ->
-            emails.forEach { email ->
-                sendImpl(email)
-            }
+            sendEach(emails)
         }
     }
 }

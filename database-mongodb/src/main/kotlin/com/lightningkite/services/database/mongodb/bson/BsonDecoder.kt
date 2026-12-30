@@ -15,13 +15,11 @@
  */
 package com.lightningkite.services.database.mongodb.bson
 
-import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.cacheElementNamesByDescriptor
 import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.createBsonArrayDecoder
 import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.createBsonDecoder
 import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.createBsonDocumentDecoder
 import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.createBsonMapDecoder
 import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.createBsonPolymorphicDecoder
-import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.getCachedElementNamesByDescriptor
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
@@ -58,7 +56,6 @@ internal sealed class AbstractBsonDecoder(
 ) : BsonDecoder, AbstractDecoder() {
     companion object {
         val bsonValueCodec = BsonValueCodec()
-        const val UNKNOWN_INDEX = -10
         val validKeyKinds = setOf(PrimitiveKind.STRING, PrimitiveKind.CHAR, SerialKind.ENUM)
 
         fun validateCurrentBsonType(
@@ -78,62 +75,42 @@ internal sealed class AbstractBsonDecoder(
         }
     }
 
-    private data class ElementMetadata(val name: String, val nullable: Boolean, var processed: Boolean = false)
-
-    private var elementsMetadata: Array<ElementMetadata>? = null
-    private var currentIndex: Int = UNKNOWN_INDEX
-
-    private fun initElementMetadata(descriptor: SerialDescriptor) {
-        if (this.elementsMetadata != null) return
-        val elementsMetadata =
-            Array(descriptor.elementsCount) {
-                val elementDescriptor = descriptor.getElementDescriptor(it)
-                ElementMetadata(
-                    elementDescriptor.serialName, elementDescriptor.isNullable && !descriptor.isElementOptional(it)
-                )
-            }
-        this.elementsMetadata = elementsMetadata
-        cacheElementNamesByDescriptor(descriptor, configuration)
-    }
+    private var processedElements: BooleanArray? = null
 
     override fun decodeElementIndex(descriptor: SerialDescriptor): Int {
-        initElementMetadata(descriptor)
-        currentIndex = decodeElementIndexImpl(descriptor)
-        elementsMetadata?.getOrNull(currentIndex)?.processed = true
-        return currentIndex
+        val processed = processedElements ?: BooleanArray(descriptor.elementsCount).also { processedElements = it }
+        val index = decodeElementIndexImpl(descriptor, processed)
+        if (index in processed.indices) processed[index] = true
+        return index
     }
 
     @Suppress("ReturnCount", "ComplexMethod")
-    private fun decodeElementIndexImpl(descriptor: SerialDescriptor): Int {
-        val elementMetadata = elementsMetadata ?: error("elementsMetadata may not be null.")
+    private fun decodeElementIndexImpl(descriptor: SerialDescriptor, processed: BooleanArray): Int {
         val name: String? =
             when (reader.state ?: error("State of reader may not be null.")) {
                 AbstractBsonReader.State.NAME -> reader.readName()
                 AbstractBsonReader.State.VALUE -> reader.currentName
                 AbstractBsonReader.State.TYPE -> {
                     reader.readBsonType()
-                    return decodeElementIndexImpl(descriptor)
+                    return decodeElementIndexImpl(descriptor, processed)
                 }
 
                 AbstractBsonReader.State.END_OF_DOCUMENT,
                 AbstractBsonReader.State.END_OF_ARRAY,
                     ->
-                    return elementMetadata.indexOfFirst { it.nullable && !it.processed }
+                    // Null fields may be left out of the document, so the missing ones are reported here to decode as null.
+                    return processed.indices.firstOrNull {
+                        !processed[it] && descriptor.getElementDescriptor(it).isNullable && !descriptor.isElementOptional(it)
+                    } ?: DECODE_DONE
 
                 else -> null
             }
 
         return name?.let {
-            val index =
-                if (configuration.bsonNamingStrategy == BsonNamingStrategy.SNAKE_CASE) {
-                    getCachedElementNamesByDescriptor(descriptor)[it]?.let { name -> descriptor.getElementIndex(name) }
-                        ?: UNKNOWN_NAME
-                } else {
-                    descriptor.getElementIndex(it)
-                }
+            val index = descriptor.getElementIndex(it)
             return if (index == UNKNOWN_NAME) {
                 reader.skipValue()
-                decodeElementIndexImpl(descriptor)
+                decodeElementIndexImpl(descriptor, processed)
             } else {
                 index
             }

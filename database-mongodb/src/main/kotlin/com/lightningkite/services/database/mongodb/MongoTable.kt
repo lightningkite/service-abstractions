@@ -30,6 +30,19 @@ import org.bson.conversions.Bson
 import java.util.concurrent.TimeUnit
 import kotlin.reflect.KClass
 
+// Rows to fetch per round trip.  Unset, the driver asks for as many as its coroutine wrapper buffers, which is 64.
+// Each is one more than a round number because Mongo keeps a cursor open, costing one more round trip, when a batch holds
+// exactly the rows left.
+
+/** For reads this module collects itself. */
+internal const val DRAINED_BATCH_SIZE = 1001
+
+/**
+ * For flows given to callers.  Smaller because Mongo drops a cursor once its session has gone unused for 30 minutes, and
+ * nothing uses it while the caller works through a batch.
+ */
+internal const val STREAMED_BATCH_SIZE = 251
+
 public class MongoTable<Model : Any>(
     override val name: String,
     override val serializer: KSerializer<Model>,
@@ -545,6 +558,35 @@ public class MongoTable<Model : Any>(
         }
     }
 
+    /**
+     * The parts of this simplified condition to check again when writing rows already found by it.  Conditions on `_id`
+     * can't change, and might be a long list to send again.  A geo condition would make Mongo search outward from the
+     * center for every write.
+     */
+    private fun Condition<Model>.partsToRecheck(): Condition<Model> {
+        val parts = if (this is Condition.And) conditions else listOf(this)
+        return Condition.And(parts.filterNot { part ->
+            var hasGeo = false
+            part.walk { if (it is Condition.GeoDistance) hasGeo = true }
+            hasGeo || (part is Condition.OnField<*, *> && part.key.name == "_id")
+        }).simplify()
+    }
+
+    /**
+     * Reads every matching id, then for each 1000 reads the rows and changes them with one command.  Use
+     * [updateManyIgnoringResult] when you don't need the changes: it is a single command.
+     *
+     * - Each row is changed at most once, unless a connection is lost (see below).  Rows that start matching after the ids
+     *   are read are left alone.
+     * - A row someone else changes meanwhile so it no longer matches is left alone, except that the part of the condition
+     *   containing a [Condition.GeoDistance] isn't checked again.
+     * - Old values were read just before the write, so a change someone else makes in between is missing from them.  A row
+     *   that stops matching in between, or is deleted, is reported though it wasn't changed.  [updateOne] has neither problem.
+     * - A lost connection, or a socket timeout if one is set, is retried up to twice.  If the server had already got the
+     *   command, up to 1000 rows that still match are changed again each time.  They are reported once.
+     * - If this throws or is cancelled, earlier rows, and possibly some of the current 1000, stay changed and aren't
+     *   reported.  A row that can't be decoded stops the update before any of its 1000 are changed.
+     */
     override suspend fun updateMany(
         condition: Condition<Model>,
         modification: Modification<Model>,
@@ -558,25 +600,40 @@ public class MongoTable<Model : Any>(
             bson = bson,
             overlappingArrayFilters = supportsOverlappingArrayFilters
         )
-        val changes = ArrayList<EntryChange<Model>>()
-        // TODO: Don't love that we have to do this in chunks, but I guess we'll live.  Could this be done with pipelines?
-        telemetryTrace("updateMany") {
-            access {
-                find(
-                    cs.bson(serializer, bson = bson).andCheck(m.check)
-                ).collectChunked(1000) { list ->
-                    val parsed = list.asSequence().map { bson.parse(serializer, it) }.toList()
-                    val chunkChanges = parsed.map { EntryChange(it, modification(it)) }
+        val stillMatches = cs.partsToRecheck().bson(serializer, bson = bson).andCheck(m.check)
+        return telemetryTrace("updateMany") {
+            // Read every id before writing: a write that moves a row ahead in the scanned index makes the cursor find it again.
+            val ids = access {
+                find(cs.bson(serializer, bson = bson).andCheck(m.check))
+                    .projection(Projections.include("_id"))
+                    .batchSize(DRAINED_BATCH_SIZE)
+                    .map { it["_id"] }
+                    .toList()
+                    .distinct()
+            }
+            val changes = ArrayList<EntryChange<Model>>(ids.size)
+            for (batch in ids.chunked(1000)) {
+                val found = access {
+                    find(Filters.and(Filters.`in`("_id", batch), stillMatches))
+                        .batchSize(DRAINED_BATCH_SIZE)
+                        .toList()
+                        .distinctBy { it["_id"] }
+                }
+                if (found.isEmpty()) continue
+                // Decode before writing, so a row that can't be decoded stops the update before its batch is changed.
+                val batchChanges = found.map { bson.parse(serializer, it) }.map { EntryChange(it, modification(it)) }
+                // Apart from the find, so a retry after a lost reply still reports the rows the first try changed.
+                access {
                     updateMany(
-                        Filters.`in`("_id", list.map { it["_id"] }).andCheck(m.check),
+                        Filters.and(Filters.`in`("_id", found.map { it["_id"] }), stillMatches),
                         m.document,
                         m.options
                     )
-                    changes.addAll(chunkChanges)
                 }
+                changes += batchChanges
             }
+            CollectionChanges(changes = changes)
         }
-        return CollectionChanges(changes = changes)
     }
 
     override suspend fun updateManyIgnoringResult(
@@ -642,6 +699,11 @@ public class MongoTable<Model : Any>(
      * need to know which docs *this* call deleted (e.g. queue-style "claim N work items") must do
      * the claim themselves via per-id [deleteOne] / `findOneAndDelete`.
      *
+     * A row that stops matching after it's found is neither deleted nor returned, except that a [Condition.GeoDistance]
+     * isn't checked again.
+     *
+     * If the connection is lost after the server deleted a chunk, those rows are missing from the returned list.
+     *
      * The non-atomic chunked bulk delete is preserved because the per-id atomic alternative is
      * orders of magnitude slower (N round-trips vs N/1000) and the imperfect atomicity is
      * acceptable for the typical cleanup/wipe use case. If you don't need the returned list,
@@ -650,6 +712,7 @@ public class MongoTable<Model : Any>(
     override suspend fun deleteMany(condition: Condition<Model>): List<Model> {
         val cs = condition.simplify()
         if (cs is Condition.Never) return listOf()
+        val stillMatches = cs.partsToRecheck().bson(serializer, bson = bson)
         val remove = ArrayList<Model>()
         telemetryTrace("deleteMany") {
             access {
@@ -659,12 +722,17 @@ public class MongoTable<Model : Any>(
                         bson = bson,
                     )
                 )
+                    .batchSize(DRAINED_BATCH_SIZE)
                     .collectChunked(1000) { list ->
-                        deleteMany(Filters.`in`("_id", list.map { it["_id"] }))
-                        list.asSequence().map { bson.parse(serializer, it) }
-                            .forEach {
-                                remove.add(it)
-                            }
+                        val ids = list.map { it["_id"] }
+                        val deletedCount = deleteMany(Filters.and(Filters.`in`("_id", ids), stillMatches)).deletedCount
+                        val kept = if (deletedCount == ids.size.toLong()) emptySet()
+                        else find(Filters.`in`("_id", ids))
+                            .projection(Projections.include("_id"))
+                            .batchSize(DRAINED_BATCH_SIZE)
+                            .map { it["_id"] }
+                            .toSet()
+                        for (document in list) if (document["_id"] !in kept) remove.add(bson.parse(serializer, document))
                     }
             }
         }
@@ -760,6 +828,7 @@ public class MongoTable<Model : Any>(
                         }
                         .skip(skip)
                         .limit(limit)
+                        .batchSize(STREAMED_BATCH_SIZE)
                         .maxTime(maxQueryMs, TimeUnit.MILLISECONDS)
                         .let { if (projection != null) it.projection(projection) else it }
                 } else {
@@ -785,6 +854,7 @@ public class MongoTable<Model : Any>(
                                 it.collation(Collation.builder().locale("en").build())
                             } else it
                         }
+                        .batchSize(STREAMED_BATCH_SIZE)
                         .maxTime(maxQueryMs, TimeUnit.MILLISECONDS)
                 }
             }
@@ -822,6 +892,7 @@ public class MongoTable<Model : Any>(
                     // Fall back to find() which supports geo operators, then count the results.
                     withDocumentClass<BsonDocument>()
                         .find(cs.bson(serializer, bson = bson))
+                        .batchSize(DRAINED_BATCH_SIZE)
                         .toList().size
                 } else {
                     countDocuments(cs.bson(serializer, bson = bson)).toInt()
@@ -851,6 +922,7 @@ public class MongoTable<Model : Any>(
                         )
                     )
                 )
+                    .batchSize(DRAINED_BATCH_SIZE)
                     .toList()
                     .associate {
                         bson.parse(
@@ -917,6 +989,7 @@ public class MongoTable<Model : Any>(
                         )
                     )
                 )
+                    .batchSize(DRAINED_BATCH_SIZE)
                     .toList()
                     .associate {
                         bson.parse(
@@ -1024,6 +1097,7 @@ public class MongoTable<Model : Any>(
                     )
                 } + listOf(Aggregates.skip(skip), Aggregates.limit(limit))
                 aggregate<BsonDocument>(pipeline)
+                    .batchSize(STREAMED_BATCH_SIZE)
                     .maxTime(maxQueryMs, TimeUnit.MILLISECONDS)
                     .map {
                         ScoredResult(

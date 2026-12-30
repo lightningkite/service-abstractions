@@ -172,31 +172,27 @@ public class StripeSubscriptionService(
                     .build()
             )
 
-        // Set customer or customer creation
+        // Without a customer, subscription mode always creates one
         val customerId = request.customerId
         if (customerId != null) {
             paramsBuilder.setCustomer(customerId.value)
         } else {
-            val customerCreation = SessionCreateParams.CustomerCreation.ALWAYS
-            paramsBuilder.setCustomerCreation(customerCreation)
             request.customerEmail?.let { paramsBuilder.setCustomerEmail(it) }
         }
 
-        // Trial period
-        request.trialPeriodDays?.let { days ->
-            paramsBuilder.setSubscriptionData(
-                SessionCreateParams.SubscriptionData.builder()
-                    .setTrialPeriodDays(days.toLong())
-                    .build()
-            )
-        }
+        paramsBuilder.setSubscriptionData(
+            SessionCreateParams.SubscriptionData.builder()
+                .putAllMetadata(request.metadata)
+                .apply { request.trialPeriodDays?.let { setTrialPeriodDays(it.toLong()) } }
+                .build()
+        )
 
         // Promo codes
         if (request.allowPromotionCodes) {
             paramsBuilder.setAllowPromotionCodes(true)
         }
 
-        // Metadata
+        // Metadata of the session itself, which the checkout.session.completed event carries
         request.metadata.forEach { (k, v) -> paramsBuilder.putMetadata(k, v) }
 
         val session = Session.create(paramsBuilder.build())
@@ -269,9 +265,10 @@ public class StripeSubscriptionService(
     ) { span ->
         val params = SubscriptionListParams.builder()
             .setCustomer(customerId.value)
+            .setLimit(100)
             .build()
 
-        val subscriptions = com.stripe.model.Subscription.list(params).data.map { it.toSubscription() }
+        val subscriptions = com.stripe.model.Subscription.list(params).autoPagingIterable().map { it.toSubscription() }
 
         span.enrich(TelemetryAttributes { put(TelemetryKey.OfLong("subscription.count"), subscriptions.size.toLong()) })
 
@@ -384,7 +381,7 @@ public class StripeSubscriptionService(
                     SubscriptionEvent.CheckoutCompleted(
                         providerEventId = event.id,
                         sessionId = CheckoutSessionId(session.id),
-                        customerId = SubscriptionCustomerId(session.customer),
+                        customerId = SubscriptionCustomerId(session.customer ?: return null),
                         subscriptionId = session.subscription?.let { SubscriptionId(it) },
                         metadata = session.metadata ?: emptyMap()
                     )
@@ -439,7 +436,7 @@ public class StripeSubscriptionService(
                     SubscriptionEvent.PaymentSucceeded(
                         providerEventId = event.id,
                         subscriptionId = SubscriptionId(
-                            invoice.parent.subscriptionDetails?.subscription ?: return null
+                            invoice.parent?.subscriptionDetails?.subscription ?: return null
                         ),
                         customerId = SubscriptionCustomerId(invoice.customer),
                         amountCents = invoice.amountPaid,
@@ -452,7 +449,7 @@ public class StripeSubscriptionService(
                     SubscriptionEvent.PaymentFailed(
                         providerEventId = event.id,
                         subscriptionId = SubscriptionId(
-                            invoice.parent.subscriptionDetails?.subscription ?: return null
+                            invoice.parent?.subscriptionDetails?.subscription ?: return null
                         ),
                         customerId = SubscriptionCustomerId(invoice.customer),
                         amountCents = invoice.amountDue,

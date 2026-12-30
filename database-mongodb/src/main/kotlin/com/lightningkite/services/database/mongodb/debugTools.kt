@@ -19,6 +19,7 @@ public fun MongoDatabase.export(): DatabaseExport {
                 items = database
                     .getCollection(name, BsonDocument::class.java)
                     .aggregate(emptyList())
+                    .batchSize(STREAMED_BATCH_SIZE)
                     .map { document ->
                         JsonBsonDecoderImpl(
                             BsonDocumentReader(document).apply { readBsonType() },  // for some stupid reason you have to manually initialize this.

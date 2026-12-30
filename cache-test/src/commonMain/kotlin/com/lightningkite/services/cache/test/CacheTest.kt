@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.builtins.serializer
 import kotlin.test.*
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
@@ -301,6 +302,141 @@ abstract class CacheTest {
                 "expired row must reset then accumulate every concurrent increment exactly once")
             assertEquals((1L..concurrency).toSet(), results.toSet(),
                 "each concurrent add against an expired row must observe a unique post-reset value")
+            cache.remove(key)
+        }
+    }
+
+    /** Runs [check] on a key whose entry, the value 7, has just expired. */
+    private fun withExpiredEntry(check: suspend CoroutineScope.(cache: Cache, key: String) -> Unit) {
+        val cache = cache ?: run {
+            println("Could not test because the cache is not supported on this system.")
+            return
+        }
+        runSuspendingTest {
+            val key = "expired-${Uuid.random()}"
+            cache.set(key, 7, waitScale)
+            delay(waitScale * 1.5)
+            check(cache, key)
+        }
+    }
+
+    @Test
+    fun getIgnoresExpiredEntry() = withExpiredEntry { cache, key ->
+        assertEquals(null, cache.get<Int>(key))
+    }
+
+    @Test
+    fun getAndRemoveIgnoresExpiredEntry() = withExpiredEntry { cache, key ->
+        assertEquals(null, cache.getAndRemove<Int>(key))
+    }
+
+    @Test
+    fun setReplacesExpiredEntry() = withExpiredEntry { cache, key ->
+        cache.set(key, 8)
+        assertEquals(8, cache.get<Int>(key))
+    }
+
+    @Test
+    fun setIfNotExistsReplacesExpiredEntry() = withExpiredEntry { cache, key ->
+        assertTrue(cache.setIfNotExists(key, 8, waitScale))
+        assertEquals(8, cache.get<Int>(key))
+        assertFalse(cache.setIfNotExists(key, 9, waitScale))
+        assertEquals(8, cache.get<Int>(key))
+    }
+
+    @Test
+    fun onlyOneCallerTakesOverAnExpiredEntry() = withExpiredEntry { cache, key ->
+        val taken = (1..20).map { async { cache.setIfNotExists(key, it) } }.awaitAll()
+        assertEquals(1, taken.count { it })
+        assertEquals(taken.indexOf(true) + 1, cache.get<Int>(key))
+    }
+
+    @Test
+    fun addRestartsExpiredCounter() = withExpiredEntry { cache, key ->
+        assertEquals(1, cache.add(key, 1))
+        assertEquals(1, cache.get<Int>(key))
+        delay(waitScale * 1.5)
+        assertEquals(1, cache.get<Int>(key), "the expired entry's TTL must not carry over")
+    }
+
+    @Test
+    fun modifySeesExpiredEntryAsMissing() = withExpiredEntry { cache, key ->
+        val seen = mutableListOf<Int?>()
+        assertTrue(cache.modify<Int>(key) { seen.add(it); 8 })
+        assertEquals(listOf<Int?>(null), seen)
+        assertEquals(8, cache.get<Int>(key))
+    }
+
+    @Test
+    fun compareAndSetSeesExpiredEntryAsMissing() = withExpiredEntry { cache, key ->
+        assertFalse(cache.compareAndSet(key, Int.serializer(), 7, null))
+        assertFalse(cache.compareAndSet(key, Int.serializer(), 7, 8))
+        assertEquals(null, cache.get<Int>(key))
+        assertTrue(cache.compareAndSet(key, Int.serializer(), null, 9))
+        assertEquals(9, cache.get<Int>(key))
+    }
+
+    @Test
+    fun removeAcceptsExpiredEntry() = withExpiredEntry { cache, key ->
+        cache.remove(key)
+        assertEquals(null, cache.get<Int>(key))
+        assertTrue(cache.setIfNotExists(key, 8))
+    }
+
+    /** Extending a session or lock: the value stays the same, and the new TTL must still apply. */
+    @Test
+    fun modifyToSameValueAppliesTtl() {
+        val cache = cache ?: run {
+            println("Could not test because the cache is not supported on this system.")
+            return
+        }
+        runSuspendingTest {
+            val extended = "modify-same-extended-${Uuid.random()}"
+            cache.set(extended, 1, waitScale)
+            assertTrue(cache.modify<Int>(extended, timeToLive = waitScale * 20) { it })
+            val shortened = "modify-same-shortened-${Uuid.random()}"
+            cache.set(shortened, 1)
+            assertTrue(cache.modify<Int>(shortened, timeToLive = waitScale) { it })
+            delay(waitScale * 1.5)
+            assertEquals(1, cache.get<Int>(extended))
+            assertEquals(null, cache.get<Int>(shortened))
+        }
+    }
+
+    /** The new value being the expected one doesn't excuse [Cache.compareAndSet] from checking what's stored. */
+    @Test
+    fun compareAndSetToSameValueStillCompares() {
+        val cache = cache ?: run {
+            println("Could not test because the cache is not supported on this system.")
+            return
+        }
+        runSuspendingTest {
+            val key = "cas-same-${Uuid.random()}"
+            assertFalse(cache.compareAndSet(key, Int.serializer(), 1, 1))
+            cache.set(key, 2)
+            assertFalse(cache.compareAndSet(key, Int.serializer(), 1, 1))
+            assertTrue(cache.compareAndSet(key, Int.serializer(), 2, 2))
+            assertEquals(2, cache.get<Int>(key))
+        }
+    }
+
+    @Test
+    fun longTimeToLiveDoesNotExpireEarly() {
+        val cache = cache ?: run {
+            println("Could not test because the cache is not supported on this system.")
+            return
+        }
+        runSuspendingTest {
+            val key = "long-ttl-${Uuid.random()}"
+            cache.set(key, 1, 60.days)
+            assertEquals(1, cache.get<Int>(key))
+            assertEquals(2, cache.add(key, 1, 60.days))
+            assertEquals(2, cache.get<Int>(key))
+            assertTrue(cache.compareAndSet(key, Int.serializer(), 2, 3, 60.days))
+            assertEquals(3, cache.get<Int>(key))
+            cache.remove(key)
+            assertTrue(cache.setIfNotExists(key, 4, 60.days))
+            assertFalse(cache.setIfNotExists(key, 5, 60.days))
             cache.remove(key)
         }
     }

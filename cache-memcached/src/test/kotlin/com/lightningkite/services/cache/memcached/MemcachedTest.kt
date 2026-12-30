@@ -29,7 +29,7 @@ class MemcachedTest : CacheTest() {
 
     override fun runSuspendingTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { body() }
     override val waitScale: Duration
-        get() = 1.seconds
+        get() = 2.seconds // Memcached counts whole seconds, so an entry can end up to one early.
 
     companion object {
         private var memcachedProcess: Process? = null

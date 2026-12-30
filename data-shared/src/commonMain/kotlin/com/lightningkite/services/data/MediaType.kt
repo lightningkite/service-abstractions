@@ -46,75 +46,84 @@ public data class MediaType(val type: String, val subtype: String, val parameter
     public companion object {
         public val Any: MediaType = MediaType("*/*")
 
-        public val xmlTypes: Set<MediaType> = setOf(
-            Application.Xml,
-            Text.Html,
-            Text.Xml,
-        )
+        // The sets and maps here are lazy because the groups below create MediaTypes: when a group is used first,
+        // this companion initializes in the middle of the group's own initialization and would see null entries.
+        public val xmlTypes: Set<MediaType> by lazy {
+            setOf(
+                Application.Xml,
+                Text.Html,
+                Text.Xml,
+            )
+        }
 
         // These are best guess items. Some items like mp4, actually exist in both Audio and Video because
         // they are multimedia containers. This map assumes to most likely use case of the type.
-        private val extensionTypeMap = mapOf(
-            "bin" to Application.OctetStream,
-            "bson" to Application.Bson,
-            "cbor" to Application.Cbor,
-            "docx" to Application.Docx,
-            "json" to Application.Json,
-            "pdf" to Application.Pdf,
-            "pptx" to Application.Pptx,
-            "xlsx" to Application.Xlsx,
-            "xml" to Application.Xml,
-            "zip" to Application.Zip,
+        private val extensionTypeMap by lazy {
+            mapOf(
+                "bin" to Application.OctetStream,
+                "bson" to Application.Bson,
+                "cbor" to Application.Cbor,
+                "docx" to Application.Docx,
+                "json" to Application.Json,
+                "pdf" to Application.Pdf,
+                "pptx" to Application.Pptx,
+                "xlsx" to Application.Xlsx,
+                "xml" to Application.Xml,
+                "zip" to Application.Zip,
 
-            "aac" to Audio.AAC,
-            "flac" to Audio.FLAC,
-            "m4a" to Audio.MP4,
-            "mp3" to Audio.MP3,
-            "oga" to Audio.OGG,
-            "ogg" to Audio.OGG,
-            "opus" to Audio.OPUS,
-            "wav" to Audio.WAV,
-            "weba" to Audio.WEBM,
+                "aac" to Audio.AAC,
+                "flac" to Audio.FLAC,
+                "m4a" to Audio.MP4,
+                "mp3" to Audio.MP3,
+                "oga" to Audio.OGG,
+                "ogg" to Audio.OGG,
+                "opus" to Audio.OPUS,
+                "wav" to Audio.WAV,
+                "weba" to Audio.WEBM,
 
-            "apng" to Image.APNG,
-            "avif" to Image.AVIF,
-            "bmp" to Image.BMP,
-            "gif" to Image.GIF,
-            "ico" to Image.XIcon,
-            "jp2" to Image.JPEG2000,
-            "jpeg" to Image.JPEG,
-            "jpg" to Image.JPEG,
-            "jxl" to Image.JXL,
-            "png" to Image.PNG,
-            "svg" to Image.SVG,
-            "tiff" to Image.Tiff,
-            "webp" to Image.WebP,
+                "apng" to Image.APNG,
+                "avif" to Image.AVIF,
+                "bmp" to Image.BMP,
+                "gif" to Image.GIF,
+                "ico" to Image.XIcon,
+                "jp2" to Image.JPEG2000,
+                "jpeg" to Image.JPEG,
+                "jpg" to Image.JPEG,
+                "jxl" to Image.JXL,
+                "png" to Image.PNG,
+                "svg" to Image.SVG,
+                "tiff" to Image.Tiff,
+                "webp" to Image.WebP,
 
-            "css" to Text.CSS,
-            "csv" to Text.CSV,
-            "htm" to Text.Html,
-            "html" to Text.Html,
-            "js" to Text.JavaScript,
-            "txt" to Text.Plain,
-            "yaml" to Text.Yaml,
-            "yml" to Text.Yaml,
+                "css" to Text.CSS,
+                "csv" to Text.CSV,
+                "htm" to Text.Html,
+                "html" to Text.Html,
+                "js" to Text.JavaScript,
+                "txt" to Text.Plain,
+                "yaml" to Text.Yaml,
+                "yml" to Text.Yaml,
 
-            "avi" to Video.AVI,
-            "mkv" to Video.MKV,
-            "mov" to Video.QuickTime,
-            "mp4v" to Video.MP4,
-            "mpg4" to Video.MP4,
-            "mp4" to Video.MP4,
-            "mpeg" to Video.MPEG,
-            "mpg" to Video.MPEG,
-            "ogv" to Video.OGG,
-            "webm" to Video.WEBM,
-        )
+                "avi" to Video.AVI,
+                "mkv" to Video.MKV,
+                "mov" to Video.QuickTime,
+                "mp4v" to Video.MP4,
+                "mpg4" to Video.MP4,
+                "mp4" to Video.MP4,
+                "mpeg" to Video.MPEG,
+                "mpg" to Video.MPEG,
+                "ogv" to Video.OGG,
+                "webm" to Video.WEBM,
+            )
+        }
+
+        private val reversedMappings by lazy {
+            extensionTypeMap.entries.associate { it.value.withoutParameters to it.key }
+        }
 
         /**
          * Gets a content type based on a file extension.
          */
-        private val reversedMappings = extensionTypeMap.entries.associate { it.value to it.key }
         public fun fromExtension(extension: String): MediaType =
             extensionTypeMap[extension.lowercase()] ?: Application.OctetStream
     }

@@ -134,7 +134,7 @@ public class MapCache(
         new: T?,
         timeToLive: Duration?,
     ): Boolean {
-        if (expected == new) return true
+        if (expected == null && new == null) return true
         assertValidTtl(timeToLive)
         val clock = Clock.default()
         // Single compute call: read, compare, and swap atomically per-key, same as modify()'s CAS loop.
@@ -167,8 +167,8 @@ public class MapCache(
             // always operates on the most recent value.
             val clock = Clock.default()
             repeat(maxTries) {
-                val existing = entries[key]?.takeIf { it.expires == null || it.expires > clock.now() }
-                val current = existing?.value as? T
+                val existing = entries[key]
+                val current = existing?.takeIf { it.expires == null || it.expires > clock.now() }?.value as? T
                 val new = modification(current)
                 // Per the interface contract, a null `timeToLive` means "no expiration" — it must
                 // not fall back to the previous entry's expiry, matching Redis/Memcached/DynamoDB.

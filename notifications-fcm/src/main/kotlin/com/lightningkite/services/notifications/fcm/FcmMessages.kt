@@ -64,6 +64,7 @@ internal data class FcmApnsOptions(val image: String? = null)
 
 @Serializable
 internal data class FcmWebpush(
+    val headers: Map<String, String>? = null,
     val data: Map<String, String>? = null,
     val notification: FcmNotification? = null,
     @SerialName("fcm_options") val fcmOptions: FcmWebpushOptions? = null,

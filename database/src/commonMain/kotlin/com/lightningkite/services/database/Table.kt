@@ -317,7 +317,8 @@ public interface Table<Model : Any> {
      * Updates many items in the collection.
      *
      * Not atomic as a whole — only each individual row is. A concurrent reader may observe
-     * this part-way through. See the atomicity section on [Table].
+     * this part-way through, and the returned old values may miss a change made by someone else at the same moment, so
+     * this is not a way to claim work. Use [updateOne] for that. See the atomicity section on [Table].
      *
      * @return The changes made to the collection.
      */

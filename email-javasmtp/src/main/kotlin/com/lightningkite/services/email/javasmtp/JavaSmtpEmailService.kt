@@ -5,6 +5,7 @@ import com.lightningkite.services.telemetry.TelemetryKey
 import com.lightningkite.services.telemetry.TelemetryKeys
 import com.lightningkite.services.SettingContext
 import com.lightningkite.services.data.MediaType
+import com.lightningkite.services.data.TypedData
 import com.lightningkite.services.email.*
 import com.lightningkite.services.telemetry.telemetryTrace
 import jakarta.activation.DataHandler
@@ -136,7 +137,9 @@ public class JavaSmtpEmailService(
             fromLabel: String? = null,
             insecure: Boolean = false,
         ): EmailService.Settings =
-            EmailService.Settings("smtp://$username:$password@$host:$port?fromEmail=$fromEmail&fromLabel=$fromLabel" + if (insecure) "&insecure=true" else "")
+            EmailService.Settings("smtp://$username:$password@$host:$port?fromEmail=$fromEmail" +
+                    (if (fromLabel != null) "&fromLabel=$fromLabel" else "") +
+                    (if (insecure) "&insecure=true" else ""))
 
         init {
             EmailService.Settings.register("smtp") { name, url, context ->
@@ -238,26 +241,16 @@ public class JavaSmtpEmailService(
             put(TelemetryKey.OfString("email.subject"), template.subject)
             put(TelemetryKey.OfLong("email.personalizations.count"), personalizations.size.toLong())
         }) { _ ->
-            val emails = personalizations.map { it(template).copy(from = template.from ?: from) }
-            val messages = emails.map { it.toJavaX(session).also { m -> m.saveChanges() } to it }
-            withContext(Dispatchers.IO) {
-                session.transport
-                    .also { it.connect() }
-                    .use { transport ->
-                        messages.forEach { (message, email) ->
-                            val recipients = email.to
-                                .plus(email.cc)
-                                .plus(email.bcc)
-                                .map { InternetAddress(it.value.toString(), it.label) }
-                                .toTypedArray()
-                            if (recipients.isEmpty()) return@forEach
-                            transport.sendMessage(message, recipients)
-                        }
-                    }
-            }
+            // Every email needs the attachments, but some data can only be read once.
+            val reusable = template.copy(
+                from = template.from ?: from,
+                attachments = template.attachments.map {
+                    it.copy(typedData = TypedData.bytes(it.typedData.data.bytes(), it.typedData.mediaType))
+                }
+            )
+            sendOverOneConnection(personalizations.map { it(reusable) })
         }
     }
-
 
     override suspend fun sendBulk(emails: Collection<Email>) {
         if (emails.isEmpty()) return
@@ -271,24 +264,40 @@ public class JavaSmtpEmailService(
             put(TelemetryKey.OfString("email.from"), from.value.toString())
             put(TelemetryKey.OfLong("email.count"), emails.size.toLong())
         }) { _ ->
-            val messages = emails.map { email ->
-                email.copy(from = from).toJavaX(session).also { it.saveChanges() } to email
-            }
-            withContext(Dispatchers.IO) {
-                session.transport
-                    .also { it.connect() }
-                    .use { transport ->
-                        messages.forEach { (message, email) ->
-                            val recipients = email.to
-                                .plus(email.cc)
-                                .plus(email.bcc)
-                                .map { InternetAddress(it.value.toString(), it.label) }
-                                .toTypedArray()
-                            if (recipients.isEmpty()) return@forEach
+            sendOverOneConnection(emails.map { it.copy(from = it.from ?: from) })
+        }
+    }
+
+    /** A refused email doesn't stop the ones after it.  The refusals are thrown once every email has been tried. */
+    private suspend fun sendOverOneConnection(emails: List<Email>) {
+        val messages = emails.map { email ->
+            email.toJavaX(session).also { it.saveChanges() }.also { email.attachments.forEach { it.typedData.data.close() } }
+        }
+        val refusals = mutableListOf<SendFailedException>()
+        withContext(Dispatchers.IO) {
+            session.transport
+                .also { it.connect() }
+                .use { transport ->
+                    messages.forEach { message ->
+                        val recipients = message.allRecipients ?: return@forEach
+                        try {
                             transport.sendMessage(message, recipients)
+                        } catch (e: SendFailedException) {
+                            refusals.add(e)
+                            // Some servers hang up after refusing, e.g. when they are rate limiting.
+                            if (!transport.isConnected) try {
+                                transport.connect()
+                            } catch (connectionError: MessagingException) {
+                                refusals.forEach(connectionError::addSuppressed)
+                                throw connectionError
+                            }
                         }
                     }
-            }
+                }
+        }
+        refusals.firstOrNull()?.let { first ->
+            refusals.drop(1).forEach(first::addSuppressed)
+            throw first
         }
     }
 
@@ -324,8 +333,8 @@ public class JavaSmtpEmailService(
                     // fixed Content-Disposition and added Content-ID for inline/CID support
                     for (attachment in email.attachments) {
                         addBodyPart(MimeBodyPart().apply {
-                            val disposition = if (attachment.inline) "inline" else "attachment"
-                            addHeader("Content-Disposition", "$disposition; filename=\"${attachment.filename}\"")
+                            disposition = if (attachment.inline) Part.INLINE else Part.ATTACHMENT
+                            fileName = attachment.filename
                             if (attachment.inline) {
                                 addHeader("Content-ID", "<${attachment.filename}>")
                             }
