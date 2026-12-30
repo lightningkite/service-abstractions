@@ -35,7 +35,7 @@ private fun LoggingSettings.ContextSettings.apply(
             name = partName
             encoder = PatternLayoutEncoder().apply {
                 context = logCtx
-                pattern = "%-12date{YYYY-MM-dd HH:mm:ss.SSS} %-5level %logger - %msg%n"
+                pattern = "%-12date{yyyy-MM-dd HH:mm:ss.SSS} %-5level %logger - %msg%n"
                 start()
             }
             isAppend = true
@@ -55,7 +55,7 @@ private fun LoggingSettings.ContextSettings.apply(
             name = partName + "Console"
             encoder = PatternLayoutEncoder().apply {
                 context = logCtx
-                pattern = "%-12date{YYYY-MM-dd HH:mm:ss.SSS} %-5level %logger - %msg%n"
+                pattern = "%-12date{yyyy-MM-dd HH:mm:ss.SSS} %-5level %logger - %msg%n"
                 start()
             }
             start()

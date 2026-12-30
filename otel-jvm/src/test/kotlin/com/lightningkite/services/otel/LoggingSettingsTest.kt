@@ -1,13 +1,19 @@
 package com.lightningkite.services.otel
 
 import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.LoggerContext
 import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.classic.spi.LoggingEvent
+import ch.qos.logback.classic.util.ContextInitializer
+import ch.qos.logback.core.ConsoleAppender
 import ch.qos.logback.core.read.ListAppender
 import com.lightningkite.services.LoggingSettings
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.github.oshai.kotlinlogging.Level
 import org.junit.Assert.*
 import org.slf4j.LoggerFactory
+import java.time.Instant
+import java.util.Locale
 import kotlin.test.*
 
 /**
@@ -373,5 +379,34 @@ class LoggingSettingsTest {
             ch.qos.logback.classic.Level.DEBUG,
             specificLogger.level
         )
+    }
+
+    @Test
+    fun `log timestamps use the calendar year at the end of December`() {
+        val originalLocale = Locale.getDefault()
+        val logCtx = LoggerFactory.getILoggerFactory() as LoggerContext
+        try {
+            Locale.setDefault(Locale.US)
+            LoggingSettings(
+                default = LoggingSettings.ContextSettings(
+                    filePattern = null,
+                    toConsole = true,
+                    level = Level.INFO,
+                    additive = false
+                )
+            ).applyToLogback()
+
+            val rootLogger = logCtx.getLogger(Logger.ROOT_LOGGER_NAME)
+            val console = rootLogger.getAppender("ROOTConsole") as ConsoleAppender<ILoggingEvent>
+            val event = LoggingEvent(null, rootLogger, ch.qos.logback.classic.Level.INFO, "message", null, null)
+            event.instant = Instant.parse("2026-12-28T12:00:00Z")
+            val line = console.encoder.encode(event).decodeToString()
+
+            assertEquals("2026-12-28", line.take(10))
+        } finally {
+            Locale.setDefault(originalLocale)
+            logCtx.reset()
+            ContextInitializer(logCtx).autoConfig()
+        }
     }
 }

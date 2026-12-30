@@ -59,6 +59,8 @@
 - **email-inbound-imap**: Webhook POST retried 3× with 1s/2s/4s backoff.
 
 ### Bug Fixes
+- **database-shared**: `SerializationRegistry` described `ServerFile` (an inline class around a contextual serializer) as a struct with a `value` field, printing `WARNING: No serializable properties OR gen found for com.lightningkite.services.files.ServerFile`, so a server's published schema misdescribed every file field. It is now an alias of what the module's contextual serializer writes (a string). The registry no longer prints `Contextual serializer inserted for ...`.
+- **otel-jvm**: `applyToLogback()` timestamps used the week-based year (`YYYY`), so file and console logs showed the wrong year around New Year.
 - **database-shared**: Type checks on generic sealed variants (`asType`, `Condition.IfIsType`, `Modification.IfIsType`) always failed in Kotlin, printing `WARN! SealedTypeDiscriminator could not find a serializer`, because the variant's serializer was looked up without type arguments. Database queries were unaffected.
 - **database-shared**: `KSerializerKey` ignored the type arguments of generic sealed types, so `Condition.serializer` and `Modification.serializer` for `Result<Int>` could reuse the cached serializer for `Result<String>`.
 - **database-sql**: Collections nested inside a list or set element, struct-valued map entries, nullable struct elements, and sealed or self-referential elements were lost or failed to read back; they now round-trip.

@@ -74,7 +74,6 @@ public class SerializationRegistry(public val module: SerializersModule) {
                     kClass,
                     fallbackSerializer = null,
                     typeArgumentsSerializers = Array(10) { NothingSerializer() })
-                println("Contextual serializer inserted for ${sample.descriptor.serialName}")
                 factory[sample.descriptor.serialName] = { provider(it.toList()) }
             }
 
@@ -98,6 +97,12 @@ public class SerializationRegistry(public val module: SerializersModule) {
             }
 
         })
+    }
+
+    // ServerFile is an inline class around a contextual value: describe it by what the module resolves that to.
+    private fun SerialDescriptor.inlinedDescriptor(): SerialDescriptor {
+        val inner = getElementDescriptor(0)
+        return if (inner.kind == SerialKind.CONTEXTUAL) module.getContextualDescriptor(inner) ?: inner else inner
     }
 
     public fun register(serializer: KSerializer<*>, name: String = serializer.descriptor.serialName) {
@@ -574,7 +579,7 @@ public class SerializationRegistry(public val module: SerializersModule) {
                 )
             }
 
-            StructureKind.CLASS, StructureKind.OBJECT -> if (value.descriptor.isInline && value.descriptor.getElementDescriptor(0).kind is PrimitiveKind) {
+            StructureKind.CLASS, StructureKind.OBJECT -> if (value.descriptor.isInline && value.descriptor.inlinedDescriptor().kind is PrimitiveKind) {
                 (value as? GeneratedSerializer<*>)?.childSerializers()?.getOrNull(0)?.let { inner ->
                     register(
                         VirtualAlias(
@@ -588,7 +593,7 @@ public class SerializationRegistry(public val module: SerializersModule) {
                         )
                     )
                 } ?: run {
-                    val inner = value.descriptor.getElementDescriptor(0)
+                    val inner = value.descriptor.inlinedDescriptor()
                     register(
                         VirtualAlias(
                             serialName = value.descriptor.serialName,
@@ -753,7 +758,7 @@ public class SerializationRegistry(public val module: SerializersModule) {
             }
 
             StructureKind.CLASS -> {
-                if (value.descriptor.isInline && value.descriptor.getElementDescriptor(0).kind is PrimitiveKind) {
+                if (value.descriptor.isInline && value.descriptor.inlinedDescriptor().kind is PrimitiveKind) {
                     (value as? GeneratedSerializer<*>)?.childSerializers()?.getOrNull(0)?.let { inner ->
                         register(
                             VirtualAlias(
@@ -767,7 +772,7 @@ public class SerializationRegistry(public val module: SerializersModule) {
                             )
                         )
                     } ?: run {
-                        val inner = value.descriptor.getElementDescriptor(0)
+                        val inner = value.descriptor.inlinedDescriptor()
                         register(
                             VirtualAlias(
                                 serialName = value.descriptor.serialName,
