@@ -44,4 +44,20 @@ class UpdateManyTest {
         assertEquals(1200, changes.size)
         assertEquals(far, table.find(Condition.Always).toList().single { it.geo != moved })
     }
+
+    @Test
+    fun interceptChangePerInstanceChangesRowsNearAPoint() = runTest {
+        val table = database.prepare(DatabaseTableDefinition(GeoTest.serializer(), "interceptGeo"))
+        val center = GeoCoordinate(41.727019, -111.8443002)
+        val moved = center.copy(latitude = center.latitude + 0.01)
+        val near = table.insertOne(GeoTest(geo = center))!!
+        val far = table.insertOne(GeoTest(geo = center.copy(latitude = center.latitude - 1.0)))!!
+        val intercepted = table.interceptChangePerInstance { _, modification -> modification }
+        val nearCenter = Condition<GeoTest> { it.geo.distanceBetween(center, lessThan = 50.0.kilometers) }
+
+        assertEquals(near.copy(geo = moved), intercepted.updateOne(nearCenter, Modification { it.geo assign moved }).new)
+        assertEquals(near, intercepted.replaceOne(nearCenter, near).new)
+        assertEquals(listOf(near.copy(geo = moved)), intercepted.updateMany(nearCenter, Modification { it.geo assign moved }).changes.map { it.new })
+        assertEquals(setOf(near.copy(geo = moved), far), table.find(Condition.Always).toList().toSet())
+    }
 }

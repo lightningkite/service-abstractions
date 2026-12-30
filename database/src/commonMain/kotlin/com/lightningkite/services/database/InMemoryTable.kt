@@ -151,7 +151,7 @@ public open class InMemoryTable<Model : Any>(
 
     /**
      * If [c] is structurally `Condition.OnField(_id, Equal(x))` or `Condition.OnField(_id, Inside(xs))`,
-     * return the candidate keys to look up directly. Otherwise null (caller falls back to scan).
+     * or an `And` containing one, return the candidate keys to look up directly. Otherwise null (caller falls back to scan).
      */
     private fun idEqualityKeys(c: Condition<Model>): List<Any?>? = when (c) {
         is Condition.OnField<*, *> ->
@@ -160,6 +160,7 @@ public open class InMemoryTable<Model : Any>(
                 is Condition.Inside<*> -> inner.values.toList()
                 else -> null
             } else null
+        is Condition.And -> c.conditions.firstNotNullOfOrNull { idEqualityKeys(it) }
         else -> null
     }
 

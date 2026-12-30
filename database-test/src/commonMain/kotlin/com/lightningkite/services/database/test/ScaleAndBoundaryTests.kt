@@ -164,6 +164,31 @@ abstract class ScaleAndBoundaryTests {
         assertEquals(setOf("changed", ""), collection.all().map { it.string }.toSet())
     }
 
+    @Test
+    fun interceptChangePerInstance_singleRowOperationsLeaveARowThatStopsMatchingAlone() = runTest {
+        val collection = table("sbt_interceptOneStopMatching")
+        val row = collection.insertOne(LargeTestModel())!!
+        val intercepted = collection.interceptChangePerInstance { current, modification ->
+            // Another caller changes the row after it was read.
+            collection.updateOne(Condition { it._id eq current._id }, Modification { it.boolean assign true })
+            modification
+        }
+        val stillFalse = Condition<LargeTestModel> { it.boolean eq false }
+        val change = Modification<LargeTestModel> { it.string assign "changed" }
+        val replacement = row.copy(string = "changed")
+        val operations = mapOf<String, suspend () -> Boolean>(
+            "updateOne" to { intercepted.updateOne(stillFalse, change).new != null },
+            "updateOneIgnoringResult" to { intercepted.updateOneIgnoringResult(stillFalse, change) },
+            "replaceOne" to { intercepted.replaceOne(stillFalse, replacement).new != null },
+            "replaceOneIgnoringResult" to { intercepted.replaceOneIgnoringResult(stillFalse, replacement) },
+        )
+        for ((name, operation) in operations) {
+            collection.updateOne(Condition { it._id eq row._id }, Modification { it.boolean assign false })
+            assertEquals(false, operation(), name)
+            assertEquals(listOf(row.copy(boolean = true)), collection.all(), name)
+        }
+    }
+
     // endregion
 
     // region nested structures
