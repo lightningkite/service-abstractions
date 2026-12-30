@@ -149,30 +149,26 @@ public open class InMemoryTable<Model : Any>(
         preload(data)
     }
 
-    /**
-     * If [c] is structurally `Condition.OnField(_id, Equal(x))` or `Condition.OnField(_id, Inside(xs))`,
-     * or an `And` containing one, return the candidate keys to look up directly. Otherwise null (caller falls back to scan).
-     */
-    private fun idEqualityKeys(c: Condition<Model>): List<Any?>? = when (c) {
+    /** The ids of every row that could match [c], or null if it does not limit them.  Rows with these ids may still not match. */
+    private fun possibleIds(c: Condition<Model>): Set<Any?>? = when (c) {
         is Condition.OnField<*, *> ->
             if (c.key.name == "_id") when (val inner = c.condition) {
-                is Condition.Equal<*> -> listOf(inner.value)
-                is Condition.Inside<*> -> inner.values.toList()
+                is Condition.Equal<*> -> setOf(inner.value)
+                is Condition.Inside<*> -> inner.values
                 else -> null
             } else null
-        is Condition.And -> c.conditions.firstNotNullOfOrNull { idEqualityKeys(it) }
+        is Condition.And -> c.conditions.firstNotNullOfOrNull { possibleIds(it) }
+        is Condition.Or -> c.conditions.flatMap { possibleIds(it) ?: return null }.toSet()
         else -> null
     }
 
-    private fun candidatesFor(condition: Condition<Model>): Sequence<Model> {
-        idEqualityKeys(condition)?.let { keys ->
-            return keys.asSequence().mapNotNull { data[it] }
-        }
-        return data.values.asSequence()
+    private fun matching(condition: Condition<Model>): Sequence<Model> {
+        val candidates = possibleIds(condition)?.asSequence()?.mapNotNull { data[it] } ?: data.values.asSequence()
+        return candidates.filter { condition(it) }
     }
 
     private fun snapshotFor(condition: Condition<Model>, orderBy: List<SortPart<Model>>): Iterable<Model> {
-        val seq = candidatesFor(condition).filter { condition(it) }
+        val seq = matching(condition)
         return orderBy.comparatorOrNull()?.let { c -> seq.sortedWith(c).toList() } ?: seq.toList()
     }
 
@@ -224,7 +220,7 @@ public open class InMemoryTable<Model : Any>(
 
     override suspend fun count(condition: Condition<Model>): Int = traced {
         lock.withLock {
-            candidatesFor(condition).count { condition(it) }
+            matching(condition).count()
         }
     }
 
