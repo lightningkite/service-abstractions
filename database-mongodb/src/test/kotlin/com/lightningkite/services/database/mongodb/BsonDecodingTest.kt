@@ -1,7 +1,5 @@
 package com.lightningkite.services.database.mongodb
 
-import com.lightningkite.services.database.mongodb.bson.BsonConfiguration
-import com.lightningkite.services.database.mongodb.bson.BsonNamingStrategy
 import com.lightningkite.services.database.mongodb.bson.KBson
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.MissingFieldException
@@ -11,7 +9,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlinx.serialization.modules.EmptySerializersModule
 import org.bson.BsonArray
 import org.bson.BsonDateTime
 import org.bson.BsonDocument
@@ -29,9 +26,6 @@ class BsonDecodingTest {
 
     @Serializable
     data class HasJson(val payload: JsonElement)
-
-    @Serializable
-    data class HasCamelCase(val firstName: String, val nested: HasCamelCase? = null)
 
     private val bson = KBson()
 
@@ -73,14 +67,5 @@ class BsonDecodingTest {
             HasJson(JsonObject(mapOf("at" to JsonPrimitive("1970-01-01T00:00:00Z")))),
             bson.parse(HasJson.serializer(), dated)
         )
-    }
-
-    @Test
-    fun snakeCaseRoundTrips() {
-        val snake = KBson(EmptySerializersModule(), BsonConfiguration(bsonNamingStrategy = BsonNamingStrategy.SNAKE_CASE))
-        val value = HasCamelCase("Ada", HasCamelCase("Bob"))
-        val stored = snake.stringify(HasCamelCase.serializer(), value)
-        assertEquals(setOf("first_name", "nested"), stored.keys)
-        assertEquals(value, snake.parse(HasCamelCase.serializer(), stored))
     }
 }

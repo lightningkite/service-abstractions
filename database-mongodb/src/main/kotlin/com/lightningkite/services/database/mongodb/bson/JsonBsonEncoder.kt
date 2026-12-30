@@ -15,7 +15,6 @@
  */
 package com.lightningkite.services.database.mongodb.bson
 
-import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.toJsonNamingStrategy
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
 import kotlinx.serialization.modules.SerializersModule
@@ -45,7 +44,6 @@ internal class JsonBsonEncoder(
             explicitNulls = configuration.explicitNulls
             encodeDefaults = configuration.encodeDefaults
             classDiscriminator = configuration.classDiscriminator
-            namingStrategy = configuration.bsonNamingStrategy.toJsonNamingStrategy()
             serializersModule = this@JsonBsonEncoder.serializersModule
         }
     }

@@ -15,7 +15,6 @@
  */
 package com.lightningkite.services.database.mongodb.bson
 
-import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.convertCamelCase
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
@@ -217,15 +216,7 @@ internal open class BsonEncoderImpl(
     }
 
     internal fun encodeName(value: Any) {
-        val name =
-            value.toString().let {
-                if (configuration.bsonNamingStrategy == BsonNamingStrategy.SNAKE_CASE) {
-                    convertCamelCase(it, '_')
-                } else {
-                    it
-                }
-            }
-        writer.writeName(name)
+        writer.writeName(value.toString())
         state = STATE.VALUE
     }
 

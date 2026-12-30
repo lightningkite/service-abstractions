@@ -15,13 +15,11 @@
  */
 package com.lightningkite.services.database.mongodb.bson
 
-import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.cacheElementNamesByDescriptor
 import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.createBsonArrayDecoder
 import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.createBsonDecoder
 import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.createBsonDocumentDecoder
 import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.createBsonMapDecoder
 import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.createBsonPolymorphicDecoder
-import com.lightningkite.services.database.mongodb.bson.utils.BsonCodecUtils.getCachedElementNamesByDescriptor
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
@@ -80,10 +78,7 @@ internal sealed class AbstractBsonDecoder(
     private var processedElements: BooleanArray? = null
 
     override fun decodeElementIndex(descriptor: SerialDescriptor): Int {
-        val processed = processedElements ?: BooleanArray(descriptor.elementsCount).also {
-            processedElements = it
-            cacheElementNamesByDescriptor(descriptor, configuration)
-        }
+        val processed = processedElements ?: BooleanArray(descriptor.elementsCount).also { processedElements = it }
         val index = decodeElementIndexImpl(descriptor, processed)
         if (index in processed.indices) processed[index] = true
         return index
@@ -112,13 +107,7 @@ internal sealed class AbstractBsonDecoder(
             }
 
         return name?.let {
-            val index =
-                if (configuration.bsonNamingStrategy == BsonNamingStrategy.SNAKE_CASE) {
-                    getCachedElementNamesByDescriptor(descriptor)[it]?.let { name -> descriptor.getElementIndex(name) }
-                        ?: UNKNOWN_NAME
-                } else {
-                    descriptor.getElementIndex(it)
-                }
+            val index = descriptor.getElementIndex(it)
             return if (index == UNKNOWN_NAME) {
                 reader.skipValue()
                 decodeElementIndexImpl(descriptor, processed)

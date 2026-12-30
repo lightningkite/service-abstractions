@@ -13,6 +13,7 @@
 - **ai-ollama**: Terraform `ollama(modelId, baseUrl)` is now `ollama(baseUrl)` and emits `ollama://?baseUrl=<url>`. Remove `modelId = ...`; pick the model per call with `LlmModelId`.
 - **ai-bedrock**: Terraform `awsBedrock(modelId, region)` is now `awsBedrock(models: List<String>, region)` and emits `bedrock://?region=<region>`. `models` only scopes the IAM policy (one statement covering every model's ARNs) and must not be empty. Replace `modelId = "x"` with `models = listOf("x", ...)`, listing every model the deployment calls. `LlmAccess.Settings.bedrock(...)` drops its ignored `modelId` parameter.
 - **ai-bedrock-aws-sdk**: `LlmAccess.Settings.bedrockSdk(...)` drops `modelId` and emits `bedrock-sdk://?region=...`. The `bedrock-sdk://` parser no longer requires a model id; anything between `://` and `?` is ignored, so existing `bedrock-sdk://<model-id>?...` URLs still load.
+- **database-mongodb**: Removed `BsonNamingStrategy` and `BsonConfiguration.bsonNamingStrategy`. `MongoDatabase` never used them; only codecs built by hand with `KotlinSerializerCodec` could. Name such fields with `@SerialName` instead.
 - **cache-dynamodb-kmp**: Module removed. Migrate to `cache-dynamodb` (JVM) or another KMP cache.
 - **basis**: `ConcurrentMutableMap` is now an `expect class` (was factory fn). Source-compatible at call sites; **binary-incompatible** — recompile dependents.
 - **basis**: `SharedResources` ctor param type changed `MutableMap` → `ConcurrentMutableMap`.
