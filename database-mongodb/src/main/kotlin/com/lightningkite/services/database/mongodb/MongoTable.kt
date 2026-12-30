@@ -600,6 +600,7 @@ public class MongoTable<Model : Any>(
             bson = bson,
             overlappingArrayFilters = supportsOverlappingArrayFilters
         )
+        // todo: this new method is stupid and expensive, can we please do something more like the old one?
         val stillMatches = cs.partsToRecheck().bson(serializer, bson = bson).andCheck(m.check)
         return telemetryTrace("updateMany") {
             // Read every id before writing: a write that moves a row ahead in the scanned index makes the cursor find it again.
